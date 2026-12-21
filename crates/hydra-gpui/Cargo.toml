@@ -21,6 +21,10 @@ gpui_platform.workspace = true
 gpui_elements.workspace = true
 
 hydra-db = { path = "../hydra-db" }
+# Xbox mode (the gaming full screen experience): Hydra as its home app
+hydra-fse = { path = "../hydra-fse" }
+# the device, for Big Picture on handhelds: battery, network, volume, brightness
+hydra-system = { path = "../hydra-system" }
 # custom themes (hydrathemes.shop): the CSS engine and the themes sublevel
 hydra-theme = { path = "../hydra-theme" }
 hydra-core = { path = "../hydra-core" }

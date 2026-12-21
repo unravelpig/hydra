@@ -277,9 +277,16 @@ impl Render for BigPicture {
                 .unwrap_or(ids::sidebar_item_ids::LIBRARY)
                 .to_string(),
         };
+        // the handheld layout has no sidebar: its navigation is the tabs
+        // along the top
+        let handheld_layout = super::handheld::enabled();
         let content_overrides = FocusOverrides::new().with(
             FocusDirection::Left,
-            nav::get_item_focus_target(&left_target),
+            if handheld_layout {
+                hydra_bp_nav::FocusOverrideTarget::Block
+            } else {
+                nav::get_item_focus_target(&left_target)
+            },
         );
         let route = self.route();
         self.portals.clear();
@@ -294,12 +301,30 @@ impl Render for BigPicture {
                     .scope(|| {
                         // the sidebar is built first (its focus items
                         // register first); it is drawn last, over the content
-                        let (sidebar, overlay) = self.render_sidebar(window, cx);
+                        let (sidebar, overlay) = if handheld_layout {
+                            // the power menu is the sidebar's portal
+                            let power_menu = self.render_power_menu(window, cx);
+                            self.portals.extend(power_menu);
+                            (None, None)
+                        } else {
+                            let (sidebar, overlay) = self.render_sidebar(window, cx);
+                            (Some(sidebar), Some(overlay))
+                        };
                         let content = Group::vertical(ids::BIG_PICTURE_CONTENT_REGION_ID)
                             .navigation_overrides(content_overrides)
                             .scope(|| {
                                 let header = self.render_header(window, cx);
                                 let page = self.pages.render(&route, window, cx);
+                                // handhelds: the button hints along the bottom
+                                let handheld = super::handheld::enabled();
+                                let hints = handheld.then(|| {
+                                    let this = cx.entity().downgrade();
+                                    let menu = nav::Handler::new(move |_, cx| {
+                                        let _ = this
+                                            .update(cx, |root, cx| root.handheld_open_power(cx));
+                                    });
+                                    super::handheld::hints::render(self.router.can_go_back(), menu)
+                                });
                                 // the on-screen keyboard after the
                                 // content; its dock is drawn over the shell
                                 let (dock, keyboard_spacer) =
@@ -313,8 +338,7 @@ impl Render for BigPicture {
                                     div()
                                         .absolute()
                                         .top_0()
-                                        .left(px(-(layout::sidebar::COLLAPSED_WIDTH
-                                            + theme::spacing(4.))))
+                                        .left(px(-layout::sidebar::spacer()))
                                         .w(viewport.width)
                                         .h(viewport.height)
                                         .children(layer)
@@ -339,8 +363,14 @@ impl Render for BigPicture {
                                             .min_h_0()
                                             .overflow_hidden()
                                             .pt(px(theme::HEADER_HEIGHT))
+                                            .when(handheld, |d| {
+                                                d.pt(px(theme::HEADER_HEIGHT
+                                                    + super::handheld::top_bar::TOP_INSET))
+                                                    .pb(px(super::handheld::hints::HEIGHT))
+                                            })
                                             .children(page),
                                     )
+                                    .children(hints)
                                     .children(layer)
                                     // the dock's place in the avoiding mode
                                     .children(keyboard_spacer)
@@ -360,17 +390,12 @@ impl Render for BigPicture {
                                 ids::BIG_PICTURE_SHELL_REGION_ID,
                             ))
                             // the collapsed sidebar's place
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .w(px(layout::sidebar::COLLAPSED_WIDTH))
-                                    .mr(px(theme::spacing(4.))),
-                            )
+                            .child(div().flex_none().w(px(layout::sidebar::spacer())))
                             .child(content)
                             // the drawer's overlay, then the sidebar over
                             // it
-                            .child(overlay)
-                            .child(sidebar)
+                            .children(overlay)
+                            .children(sidebar)
                     })
             });
         // the toasts, under the keyboard

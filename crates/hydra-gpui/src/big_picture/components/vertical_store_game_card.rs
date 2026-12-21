@@ -26,6 +26,8 @@ pub struct VerticalStoreGameCard {
     pub cover: Cover,
     pub title: SharedString,
     pub download_source_count: usize,
+    /// A line in place of the download sources' count.
+    pub caption: Option<SharedString>,
     pub lit: bool,
     pub focus_visible: bool,
     /// Clickable: the pointer cursor.
@@ -40,6 +42,7 @@ impl VerticalStoreGameCard {
             cover: Cover::Placeholder,
             title: title.into(),
             download_source_count: 0,
+            caption: None,
             lit: false,
             focus_visible: false,
             clickable: true,
@@ -53,6 +56,11 @@ impl VerticalStoreGameCard {
 
     pub fn download_source_count(mut self, count: usize) -> Self {
         self.download_source_count = count;
+        self
+    }
+
+    pub fn caption(mut self, caption: Option<SharedString>) -> Self {
+        self.caption = caption;
         self
     }
 
@@ -83,7 +91,15 @@ impl VerticalStoreGameCard {
         let ease = || css(300, crate::theme::ease);
         let part = |name: &str| SharedString::from(format!("{id}-{name}"));
 
-        let cover_media = cover_media(self.cover);
+        let handheld = crate::big_picture::handheld::enabled();
+        let cover_media = cover_media_rounded(
+            self.cover,
+            if handheld {
+                HANDHELD_RADIUS
+            } else {
+                theme::SPACING_UNIT
+            },
+        );
         // the sheen: 172% tall, translateY(-36%) -> (-20%), opacity .5 -> 1
         let sheen_h = cover_h * 1.72;
         let sheen = sheen(
@@ -119,7 +135,39 @@ impl VerticalStoreGameCard {
             hover,
             self.title.clone(),
             self.download_source_count,
+            self.caption.clone(),
         );
+
+        // the handheld layout: the round cover with a white ring, the title
+        // under it
+        if handheld {
+            let _ = &sheen;
+            return div()
+                .id(id.clone())
+                .group(group.clone())
+                .relative()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .gap(px(theme::spacing(3.)))
+                .w(px(self.width))
+                .when(hover && self.clickable, |d| d.cursor_pointer())
+                .child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .w(px(cover_w))
+                        .aspect_ratio(268. / 400.)
+                        .rounded(px(HANDHELD_RADIUS))
+                        .bg(theme::surface())
+                        .children(cover_media)
+                        .when(self.focus_visible, |d| {
+                            d.child(super::outline(3., 3., HANDHELD_RADIUS, white(1.)))
+                        }),
+                )
+                .child(body)
+                .into_any_element();
+        }
 
         let lit_card = |s: gpui::StyleRefinement| {
             s.bg(theme::surface())
@@ -174,13 +222,21 @@ impl VerticalStoreGameCard {
 /// What a store card's cover box shows (the picture with `object-fit:
 /// cover`, or the placeholder's gradient over `--secondary`).
 pub(super) fn cover_media(cover: Cover) -> Option<AnyElement> {
+    cover_media_rounded(cover, theme::SPACING_UNIT)
+}
+
+/// The handheld layout's corner radius for a game's picture.
+pub const HANDHELD_RADIUS: f32 = 14.;
+
+/// [`cover_media`] with the picture's own corner radius.
+pub(super) fn cover_media_rounded(cover: Cover, radius: f32) -> Option<AnyElement> {
     match cover {
         Cover::Image(image) => Some(
             img(ImageSource::Render(image))
                 .absolute()
                 .inset_0()
                 .size_full()
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(radius))
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
         ),
@@ -190,13 +246,13 @@ pub(super) fn cover_media(cover: Cover) -> Option<AnyElement> {
             div()
                 .absolute()
                 .inset_0()
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(radius))
                 .bg(theme::secondary())
                 .child(
                     div()
                         .absolute()
                         .inset_0()
-                        .rounded(px(theme::SPACING_UNIT))
+                        .rounded(px(radius))
                         .bg(gpui::linear_gradient(
                             180.,
                             gpui::linear_color_stop(white(0.08), 0.),
@@ -217,6 +273,7 @@ pub(super) fn store_card_body(
     hover: bool,
     title: SharedString,
     download_source_count: usize,
+    caption: Option<SharedString>,
 ) -> gpui::Stateful<gpui::Div> {
     let ease_in_out = || css(200, crate::theme::ease_in_out);
     let text = |s: SharedString, weight: FontWeight, color: Rgba| {
@@ -242,19 +299,21 @@ pub(super) fn store_card_body(
         .min_w_0()
         .pb(px(theme::spacing(2.)))
         .px(px(0.))
-        .when(lit, |d| d.px(px(theme::spacing(2.))))
+        .when(lit && !crate::big_picture::handheld::enabled(), |d| d.px(px(theme::spacing(2.))))
         .when(hover, |d| {
             d.group_hover(group, |s| s.px(px(theme::spacing(2.))))
         })
         .transitions(|t| t.px(ease_in_out()))
         .child(text(title, FontWeight::BOLD, theme::text()))
         .child(text(
-            crate::app::tr_count(
-                "big_picture.download_sources_count",
-                count,
-                &[("count", count.into())],
-            )
-            .into(),
+            caption.unwrap_or_else(|| {
+                crate::app::tr_count(
+                    "big_picture.download_sources_count",
+                    count,
+                    &[("count", count.into())],
+                )
+                .into()
+            }),
             FontWeight::NORMAL,
             theme::text_secondary(),
         ))

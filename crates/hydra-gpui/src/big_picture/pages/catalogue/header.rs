@@ -273,6 +273,9 @@ fn render_controls(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    if crate::big_picture::handheld::enabled() {
+        return render_handheld(state, props);
+    }
     let values = props.values;
     let filters = active_filters(values, props.meta);
     let m = measurements(&filters);
@@ -656,4 +659,235 @@ fn filters_button(
         item = item.navigation_overrides(o);
     }
     item.wrap(button).into_any_element()
+}
+
+const SORT_CHIP_PREFIX: &str = "catalogue-sort-chip:";
+/// Handhelds: the store's search field and its clear button.
+const SEARCH_ID: &str = "catalogue-handheld-search";
+const SEARCH_CLEAR_ID: &str = "catalogue-handheld-search-clear";
+
+/// The handheld header's orders: an index of [`SORT_OPTIONS`], its
+/// translation key, its English label.
+const HANDHELD_SORTS: [(usize, &str, &str); 4] = [
+    (0, "store_popular", "Popular"),
+    (1, "store_new", "New"),
+    (5, "store_top_rated", "Top rated"),
+    (3, "store_a_z", "A–Z"),
+];
+
+/// The handheld header: the page's title over one row of pills (the
+/// orders, Classics, Filters).
+fn render_handheld(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
+    use hydra_bp_nav::{FocusDirection, FocusOverrideTarget};
+    let text = |key: &str, default: &str| -> SharedString {
+        crate::app::tr_or(&format!("big_picture.{key}"), default)
+    };
+    let values = props.values;
+    let filters = active_filters(values, props.meta);
+    let sort_id = |index: usize| format!("{SORT_CHIP_PREFIX}{index}");
+
+    let mut ids: Vec<String> = vec![SEARCH_ID.into()];
+    if !values.title.is_empty() {
+        ids.push(SEARCH_CLEAR_ID.into());
+    }
+    ids.extend(HANDHELD_SORTS.iter().map(|s| sort_id(s.0)));
+    ids.push(MODE_CLASSICS_ID.into());
+    ids.push(FILTERS_BUTTON_ID.into());
+    if !filters.is_empty() {
+        ids.push(CLEAR_FILTERS_ID.into());
+    }
+    // one row: left and right along it, down to the cover under the pill
+    let header_positions = positions(&ids);
+    let grid_positions = positions(props.grid_ids);
+    let mut map = HashMap::new();
+    for (index, id) in ids.iter().enumerate() {
+        let mut overrides = FocusOverrides::new()
+            .with(
+                FocusDirection::Left,
+                match index.checked_sub(1) {
+                    Some(previous) => geometry::item(&ids[previous]),
+                    None => FocusOverrideTarget::Block,
+                },
+            )
+            .with(
+                FocusDirection::Right,
+                match ids.get(index + 1) {
+                    Some(next) => geometry::item(next),
+                    None => FocusOverrideTarget::Block,
+                },
+            )
+            .with(FocusDirection::Up, geometry::header_region());
+        if let Some(position) = header_positions.iter().find(|p| p.id == *id) {
+            overrides = overrides.with(
+                FocusDirection::Down,
+                match geometry::closest_in_direction(
+                    position,
+                    &grid_positions,
+                    FocusDirection::Down,
+                ) {
+                    Some(cell) => geometry::item(&cell.id),
+                    None => FocusOverrideTarget::Block,
+                },
+            );
+        }
+        map.insert(id.clone(), overrides);
+    }
+    state.overrides = map;
+    state.ids = ids;
+
+    let suppress = props.suppress_auto_scroll;
+    let pill = |id: &str,
+                label: SharedString,
+                selected: bool,
+                icon_name: Option<&'static str>,
+                handler: Handler| {
+        let visible = nav::is_focus_visible(id);
+        let mut item = FocusItem::new(id.to_string())
+            .label(label.to_string())
+            .primary(handler.clone())
+            .on_click(handler)
+            .suppress_auto_scroll(suppress);
+        if let Some(o) = state.overrides.get(id).cloned() {
+            item = item.navigation_overrides(o);
+        }
+        let color = if selected { white(1.) } else { white(0.72) };
+        item.wrap(
+            div()
+                .id(SharedString::from(id.to_string()))
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(theme::spacing(2.)))
+                .h(px(48.))
+                .px(px(22.))
+                .rounded(px(24.))
+                .border_1()
+                .border_color(if selected { white(0.32) } else { white(0.) })
+                .bg(if selected { white(0.16) } else { white(0.07) })
+                .text_size(px(17.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(color)
+                .whitespace_nowrap()
+                .when(nav::pointer_events(), |d| d.cursor_pointer())
+                .children(icon_name.map(|name| icon(name, 20., color)))
+                .child(label)
+                .when(visible, |d| d.child(outline(3., 3., 24., white(1.)))),
+        )
+        .into_any_element()
+    };
+
+    let mut pills: Vec<AnyElement> = Vec::new();
+    // the search: what was looked for, or the invitation to
+    {
+        let searching = !values.title.is_empty();
+        let label: SharedString = if searching {
+            format!("\u{201c}{}\u{201d}", values.title).into()
+        } else {
+            text("store_search", "Search the store")
+        };
+        pills.push(pill(
+            SEARCH_ID,
+            label,
+            searching,
+            Some("magnifying-glass"),
+            Handler::new(|window, cx| {
+                if let Some(root) = crate::big_picture::root() {
+                    root.update(cx, |root, cx| root.store_search_open(window, cx));
+                }
+            }),
+        ));
+        if searching {
+            pills.push(pill(
+                SEARCH_CLEAR_ID,
+                text("store_search_clear", "Clear"),
+                false,
+                Some("x-bold"),
+                Handler::new(|_, cx| {
+                    if let Some(root) = crate::big_picture::root() {
+                        root.update(cx, |root, cx| root.store_search_clear(cx));
+                    }
+                }),
+            ));
+        }
+    }
+    for (index, key, default) in HANDHELD_SORTS {
+        let on_event = props.on_event.clone();
+        pills.push(pill(
+            &sort_id(index),
+            text(key, default),
+            values.sort == index,
+            None,
+            Handler::new(move |window, cx| on_event(HeaderEvent::Sort(index), window, cx)),
+        ));
+    }
+    let classics = values.mode == Mode::Classics;
+    let on_event = props.on_event.clone();
+    pills.push(pill(
+        MODE_CLASSICS_ID,
+        text("store_classics", "Classics"),
+        classics,
+        None,
+        Handler::new(move |window, cx| {
+            let mode = if classics {
+                Mode::Modern
+            } else {
+                Mode::Classics
+            };
+            on_event(HeaderEvent::Mode(mode), window, cx)
+        }),
+    ));
+    let on_event = props.on_event.clone();
+    let filters_label: SharedString = if filters.is_empty() {
+        text("store_filters", "Filters")
+    } else {
+        format!("{} · {}", text("store_filters", "Filters"), filters.len()).into()
+    };
+    pills.push(pill(
+        FILTERS_BUTTON_ID,
+        filters_label,
+        !filters.is_empty(),
+        Some("funnel"),
+        Handler::new(move |window, cx| on_event(HeaderEvent::OpenFilters, window, cx)),
+    ));
+    if !filters.is_empty() {
+        let on_event = props.on_event.clone();
+        pills.push(pill(
+            CLEAR_FILTERS_ID,
+            text("store_clear", "Clear filters"),
+            false,
+            None,
+            Handler::new(move |window, cx| on_event(HeaderEvent::RemoveAll, window, cx)),
+        ));
+    }
+
+    let title: SharedString = if values.title.is_empty() {
+        text("handheld_tab_catalogue", "Store")
+    } else {
+        format!("\u{201c}{}\u{201d}", values.title).into()
+    };
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .gap(px(theme::spacing(5.)))
+        .child(nav::elements::region_probe(HEADER_CONTROLS_REGION_ID))
+        .child(
+            div()
+                .text_size(px(30.))
+                .line_height(px(36.))
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(white(1.))
+                .child(title),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(theme::spacing(3.)))
+                .children(pills),
+        )
+        .into_any_element()
 }

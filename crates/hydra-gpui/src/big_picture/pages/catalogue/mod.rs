@@ -42,6 +42,15 @@ const POINTER_SUPPRESSION_MS: u64 = 500;
 const ROW_GAP: f32 = 32.;
 const COLUMN_GAP: f32 = 16.;
 
+/// The gap between the grid's columns (wider between the handheld covers).
+fn column_gap() -> f32 {
+    if crate::big_picture::handheld::enabled() {
+        18.
+    } else {
+        COLUMN_GAP
+    }
+}
+
 /// The focus id of a game's card.
 fn card_focus_id(id: &str) -> String {
     format!("catalogue-card:{id}")
@@ -139,9 +148,11 @@ impl CataloguePage {
         self.generation += 1;
         let this = self.this.clone();
         let generation = self.generation;
+        let local_genres = crate::big_picture::handheld::enabled()
+            .then(|| crate::app::i18n().language().to_string());
         crate::ui_thread::spawn(
             "bp-catalogue-metadata",
-            data::load_metadata,
+            move || data::load_metadata(local_genres),
             move |meta, cx| {
                 let _ = this.update(cx, |root, cx| {
                     let page = &mut root.pages.catalogue;
@@ -423,6 +434,10 @@ impl CataloguePage {
 
     /// The page for `/catalogue`.
     pub fn render(&mut self, window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement {
+        crate::big_picture::handheld::top_bar::scrolled(
+            "/catalogue",
+            -f32::from(self.scroll.offset().y),
+        );
         crate::big_picture::pages::library::art::begin_frame();
         if !self.mounted {
             self.mount();
@@ -475,16 +490,26 @@ impl CataloguePage {
 
         // the content area (the window less the sidebar spacer), padded 64px on
         // the sides
-        let page_w = (vw - 88.).max(1.);
+        let page_w = (vw - crate::big_picture::layout::sidebar::spacer()).max(1.);
         let inner_w = (page_w - 2. * theme::spacing(16.)).max(1.);
         let columns = if vw >= 1440. {
             4
+        } else if vw >= 1024.
+            && crate::big_picture::handheld::enabled()
+            && self.values.mode != Mode::Classics
+        {
+            // the handheld layout: upright covers, six a row
+            6
+        } else if vw >= 1024. && crate::big_picture::handheld::enabled() {
+            // a handheld's screen is close to the eyes: one more per row
+            3
         } else if vw >= 768. {
             2
         } else {
             1
         };
-        let column_w = ((inner_w - COLUMN_GAP * (columns as f32 - 1.)) / columns as f32).max(0.);
+        let column_w =
+            ((inner_w - column_gap() * (columns as f32 - 1.)) / columns as f32).max(0.);
 
         let grid_ids: Vec<String> = self.grid_item_ids();
         // the grid's navigation, from the last layout
@@ -552,7 +577,7 @@ impl CataloguePage {
             .child(
                 div()
                     .absolute()
-                    .top(px(-theme::HEADER_HEIGHT))
+                    .top(px(-crate::big_picture::handheld::header_pull()))
                     .left_0()
                     .right_0()
                     .bottom_0()
@@ -644,6 +669,7 @@ impl CataloguePage {
                 on_open: open.clone(),
             }
             .render(window);
+            crate::big_picture::handheld::hints::opens(&item_id);
             let mut item = FocusItem::new(item_id.clone())
                 .label(edge.title.clone())
                 .primary(open)
@@ -734,7 +760,7 @@ impl CataloguePage {
                     .flex()
                     .flex_row()
                     .items_start()
-                    .gap(px(COLUMN_GAP))
+                    .gap(px(column_gap()))
                     .children(row)
                     .into_any_element(),
             );

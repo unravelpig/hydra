@@ -237,9 +237,27 @@ impl Button {
         let pointer = nav::pointer_events();
         let disabled = self.disabled || self.loading;
         let custom = self.color.unwrap_or_else(theme::primary);
+        // the handheld layout's main actions: tall, white, the icon beside
+        // the label with no rule between them
+        let big = self.size == Size::Large
+            && self.radius.is_none()
+            && crate::big_picture::handheld::enabled();
+        let white = crate::big_picture::theme::white;
         // (text color, background, hover background, border)
         let (color, bg, hover_bg, border): (Rgba, Option<Rgba>, Option<Rgba>, Option<Rgba>) =
             match self.variant {
+                Variant::Primary if big => (
+                    theme::background(),
+                    Some(white(1.)),
+                    Some(white(0.88)),
+                    None,
+                ),
+                Variant::Secondary | Variant::Tertiary if big => (
+                    theme::text(),
+                    Some(white(0.12)),
+                    Some(white(0.2)),
+                    None,
+                ),
                 Variant::Primary => (
                     // the custom text color, else the contrast color of a
                     // custom color, else var(--background)
@@ -283,16 +301,23 @@ impl Button {
         let ring = match self.variant {
             _ if self.ring_color.is_some() => self.ring_color,
             Variant::Danger => Some(theme::error()),
+            _ if big => Some(white(1.)),
             Variant::Tertiary | Variant::Link => None,
             _ => Some(theme::primary()),
         };
         let radius = self.radius.unwrap_or(if self.variant == Variant::Rounded {
             theme::spacing(2.)
+        } else if big {
+            16.
+        } else if crate::big_picture::handheld::enabled() {
+            // the handheld layout's softer corners
+            12.
         } else {
             theme::SPACING_UNIT
         });
         let height = match self.size {
             Size::Small => 40.,
+            Size::Large if big => 60.,
             Size::Large => 48.,
             Size::Icon => self.icon_square.unwrap_or(44.),
             Size::Medium => 44.,
@@ -304,7 +329,7 @@ impl Button {
         // out of the box).
         let has_label = self.label.is_some();
         let rule_side = |d: gpui::Div| {
-            if !has_label {
+            if !has_label || big {
                 return d;
             }
             d.child(
@@ -415,9 +440,13 @@ impl Button {
                 .when(self.full_width, |d| d.flex_1().min_w_0())
                 .h_full()
                 .py(px(theme::spacing(2.)))
-                .text_size(px(self.font_size))
-                .line_height(px(16.59))
-                .font_weight(FontWeight::NORMAL)
+                .text_size(px(if big { 20. } else { self.font_size }))
+                .line_height(px(if big { 24. } else { 16.59 }))
+                .font_weight(if big {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::NORMAL
+                })
                 .whitespace_nowrap()
                 .when_some(self.label_style, |d, (line_height, color)| {
                     d.line_height(px(line_height)).text_color(color)
@@ -443,11 +472,12 @@ impl Button {
             })
             .items_center()
             .justify_center()
-            .gap(px(theme::spacing(8.)))
+            .gap(px(if big { 12. } else { theme::spacing(8.) }))
             .h(px(height))
             .map(|d| match self.size {
                 Size::Icon => d.w(px(height)),
                 _ if self.variant == Variant::Link => d,
+                _ if big => d.px(px(28.)),
                 _ => d.px(px(theme::spacing(4.))),
             })
             .when_some(self.min_width, |d, w| d.min_w(px(w)))
@@ -490,8 +520,8 @@ impl Button {
         let _ = show_label;
         let el = el.when(focus_visible, |d| match ring {
             Some(ring) => d.child(outline_around_border(
-                1.,
-                2.,
+                if big { 3. } else { 1. },
+                if big { 3. } else { 2. },
                 radius,
                 if border.is_some() { 1. } else { 0. },
                 ring,
@@ -499,6 +529,9 @@ impl Button {
             None => d,
         });
 
+        if let Some(label) = self.label.clone().filter(|label| !label.is_empty()) {
+            crate::big_picture::handheld::hints::verb(&self.focus_id, label);
+        }
         let mut item = FocusItem::new(self.focus_id.clone())
             .label(
                 self.label

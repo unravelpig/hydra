@@ -21,6 +21,15 @@ use crate::big_picture::nav::{self, elements::FocusItem};
 use crate::big_picture::theme;
 use crate::theme::{black, rgba8, white};
 
+/// The covers' corner radius (rounder in the handheld layout).
+fn cover_radius() -> f32 {
+    if crate::big_picture::handheld::enabled() {
+        crate::big_picture::components::vertical_store_game_card::HANDHELD_RADIUS
+    } else {
+        4.
+    }
+}
+
 /// The grid's card box at a column width.
 #[derive(Clone, Copy, Debug)]
 pub struct CardGeom {
@@ -750,7 +759,7 @@ pub(in crate::big_picture::pages) fn library_cover(
                 .absolute()
                 .inset_0()
                 .size_full()
-                .rounded(px(4.))
+                .rounded(px(cover_radius()))
                 .object_fit(ObjectFit::Fill);
             match debug {
                 None => cover.into_any_element(),

@@ -976,7 +976,10 @@ pub fn library_row(
     if rows.is_empty() {
         return div().into_any_element();
     }
-    let width = (f32::from(window.viewport_size().width) - 88. - 2. * theme::spacing(16.)).max(1.);
+    let width = (f32::from(window.viewport_size().width)
+        - crate::big_picture::layout::sidebar::spacer()
+        - 2. * theme::spacing(16.))
+    .max(1.);
     let items: Vec<CarouselItem> = rows
         .iter()
         .map(|row| {
@@ -991,6 +994,7 @@ pub fn library_row(
                 title: row.game.title().to_string().into(),
                 image_url: None,
                 download_source_count: 0,
+                badge: None,
                 overrides: FocusOverrides::new()
                     .with(FocusDirection::Up, target(up))
                     .with(FocusDirection::Down, target(down)),
@@ -1044,6 +1048,7 @@ pub fn library_row(
                     geom.height - geom.cover_h
                         + crate::big_picture::pages::screenshots::layout_unit(geom.cover_h),
                 )),
+                page_scrolls: false,
             },
             state,
             window,
@@ -1150,8 +1155,10 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
     let show_view_all = s.total_friends > s.friends.len() as i64;
     let language = crate::app::i18n().language().to_string();
     let now = chrono::Utc::now().timestamp_millis() as f64;
-    let content_w =
-        (f32::from(window.viewport_size().width) - 88. - 2. * theme::spacing(16.)).max(1.);
+    let content_w = (f32::from(window.viewport_size().width)
+        - crate::big_picture::layout::sidebar::spacer()
+        - 2. * theme::spacing(16.))
+    .max(1.);
     // 1360px wide or less: one column
     let narrow = f32::from(window.viewport_size().width) <= 1360.;
     let column_w = if narrow {

@@ -16,6 +16,7 @@ pub mod app;
 pub mod classics_launch;
 pub mod components;
 pub mod dev;
+pub mod handheld;
 pub mod images;
 pub mod layout;
 pub mod library;
@@ -95,10 +96,12 @@ pub fn root() -> Option<Entity<app::BigPicture>> {
     OPEN.with(|o| o.borrow().as_ref().map(|open| open.root.clone()))
 }
 
-/// Big Picture opens at startup: `--big-picture` or the
-/// `launchInBigPicture` preference.
+/// Big Picture opens at startup: `--big-picture`, the
+/// `launchInBigPicture` preference, or Windows' Xbox mode being on.
 pub fn launches_at_startup(args: &crate::Args) -> bool {
-    args.big_picture || prefs::flag(&prefs::get(), "launchInBigPicture")
+    args.big_picture
+        || prefs::flag(&prefs::get(), "launchInBigPicture")
+        || hydra_fse::xbox_mode_active()
 }
 
 /// The first path, `/library` or `/`: `bigPictureLaunchToLibraryPage`

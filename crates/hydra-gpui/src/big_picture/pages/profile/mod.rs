@@ -1494,7 +1494,7 @@ impl ProfilePage {
                 // the page pulled up under the header
                 div()
                     .absolute()
-                    .top(px(-theme::HEADER_HEIGHT))
+                    .top(px(-crate::big_picture::handheld::header_pull()))
                     .left_0()
                     .right_0()
                     .bottom_0()
@@ -1533,7 +1533,9 @@ impl ProfilePage {
         window: &mut Window,
     ) -> AnyElement {
         let scale = window.scale_factor();
-        let width = (f32::from(window.viewport_size().width) - 88.).max(1.);
+        let width = (f32::from(window.viewport_size().width)
+            - crate::big_picture::layout::sidebar::spacer())
+        .max(1.);
         let (device_w, device_h) = (
             (width * scale).round() as u32,
             (HERO_H * scale).round() as u32,
@@ -2608,7 +2610,7 @@ fn stats_section(
     };
     // the stats grid: columns 1.9 : 2 : 2 : 2, 16px gaps, 64px sides
     let viewport_w = f32::from(window.viewport_size().width);
-    let page_w = (viewport_w - 88. - 128.).max(1.);
+    let page_w = (viewport_w - crate::big_picture::layout::sidebar::spacer() - 128.).max(1.);
     // up to 1360px wide: three columns, the hours card, the pairs and the
     // favorite game each two columns wide (one per row)
     let narrow = viewport_w <= 1360.;

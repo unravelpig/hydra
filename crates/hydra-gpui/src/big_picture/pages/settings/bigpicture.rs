@@ -15,10 +15,12 @@ use crate::big_picture::theme;
 /// The checkboxes' focus ids.
 pub const LAUNCH_IN_BIG_PICTURE: &str = "launch-in-big-picture";
 const LAUNCH_TO_LIBRARY_PAGE: &str = "launch-to-library-page";
+const XBOX_MODE_HOME: &str = "xbox-mode-home-app";
 const ENABLE_SOUNDS: &str = "enable-big-picture-sounds";
 pub const ENABLE_VIRTUAL_KEYBOARD: &str = "enable-virtual-keyboard";
 const ENABLE_DIAGNOSTICS: &str = "enable-diagnostics";
 const POSITION_SELECT_ID: &str = "big-picture-diagnostics-position-select";
+const HANDHELD_SELECT_ID: &str = "big-picture-handheld-layout-select";
 
 fn set(key: &'static str, value: Value, cx: &mut gpui::App) {
     let mut patch = Map::new();
@@ -92,34 +94,68 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
         prefer_remembered_focus: None,
     };
 
-    let startup = group(
-        "big-picture-startup-section-region",
-        vec![
-            checkbox(
-                LAUNCH_IN_BIG_PICTURE,
-                "settings_launch_in_big_picture",
-                launch_in,
-                header,
-                item(LAUNCH_TO_LIBRARY_PAGE),
-                "launchInBigPicture",
-            ),
-            checkbox(
-                LAUNCH_TO_LIBRARY_PAGE,
-                "settings_launch_big_picture_in_library_page",
-                to_library,
-                item(LAUNCH_IN_BIG_PICTURE),
-                item(ENABLE_SOUNDS),
-                "bigPictureLaunchToLibraryPage",
-            ),
-        ],
-    );
+    // Windows with Xbox mode only: Hydra as the mode's home app
+    let home_status = crate::services::fse_home::status();
+    let home_shown = home_status != hydra_fse::Status::Unsupported;
+    let after_library = if home_shown {
+        XBOX_MODE_HOME
+    } else {
+        ENABLE_SOUNDS
+    };
+    let before_sounds = if home_shown {
+        XBOX_MODE_HOME
+    } else {
+        LAUNCH_TO_LIBRARY_PAGE
+    };
+
+    let mut startup_items = vec![
+        checkbox(
+            LAUNCH_IN_BIG_PICTURE,
+            "settings_launch_in_big_picture",
+            launch_in,
+            header,
+            item(LAUNCH_TO_LIBRARY_PAGE),
+            "launchInBigPicture",
+        ),
+        checkbox(
+            LAUNCH_TO_LIBRARY_PAGE,
+            "settings_launch_big_picture_in_library_page",
+            to_library,
+            item(LAUNCH_IN_BIG_PICTURE),
+            item(after_library),
+            "bigPictureLaunchToLibraryPage",
+        ),
+    ];
+    if home_shown {
+        startup_items.push(
+            Checkbox::new(XBOX_MODE_HOME, home_status.is_registered())
+                .label(crate::app::tr_or(
+                    "big_picture.settings_xbox_mode_home",
+                    "Use Hydra as the Xbox mode home app",
+                ))
+                .secondary_text(crate::app::tr_or(
+                    "big_picture.settings_xbox_mode_home_description",
+                    "Windows starts Hydra in Big Picture instead of the Xbox app. Windows asks for administrator permission once.",
+                ))
+                .block(true)
+                .disabled(crate::services::fse_home::busy())
+                .navigation_overrides(
+                    FocusOverrides::new()
+                        .with(FocusDirection::Up, item(LAUNCH_TO_LIBRARY_PAGE))
+                        .with(FocusDirection::Down, item(ENABLE_SOUNDS)),
+                )
+                .on_change(|checked, _, cx| crate::services::fse_home::set(checked, cx))
+                .render(),
+        );
+    }
+    let startup = group("big-picture-startup-section-region", startup_items);
     let audio = group(
         "big-picture-audio-section-region",
         vec![checkbox(
             ENABLE_SOUNDS,
             "settings_enable_big_picture_sounds",
             sounds,
-            item(LAUNCH_TO_LIBRARY_PAGE),
+            item(before_sounds),
             item(ENABLE_VIRTUAL_KEYBOARD),
             "bigPictureSoundsEnabled",
         )],
@@ -143,7 +179,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
         if diagnostics {
             item(POSITION_SELECT_ID)
         } else {
-            FocusOverrideTarget::Block
+            item(HANDHELD_SELECT_ID)
         },
         "bigPictureDiagnosticsEnabled",
     )];
@@ -183,12 +219,61 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             .navigation_overrides(
                 FocusOverrides::new()
                     .with(FocusDirection::Up, item(ENABLE_DIAGNOSTICS))
-                    .with(FocusDirection::Down, FocusOverrideTarget::Block),
+                    .with(FocusDirection::Down, item(HANDHELD_SELECT_ID)),
             )
             .render(window),
         );
     }
     let diagnostics_group = group("big-picture-diagnostics-section-region", diagnostics_items);
+
+    // the handheld layout: automatic (a device with a battery), on or off
+    let handheld = {
+        use crate::big_picture::handheld::{self, Mode};
+        let options: Vec<DropdownOption> = Mode::ALL
+            .iter()
+            .map(|mode| {
+                let (key, default) = match mode {
+                    Mode::Auto => ("auto", "Automatic (on for devices with a battery)"),
+                    Mode::On => ("on", "On"),
+                    Mode::Off => ("off", "Off"),
+                };
+                DropdownOption::new(
+                    mode.as_str(),
+                    crate::app::tr_or(
+                        &format!("big_picture.settings_handheld_layout_{key}"),
+                        default,
+                    ),
+                )
+            })
+            .collect();
+        let select = DropdownSelect::new(
+            HANDHELD_SELECT_ID,
+            handheld::mode().as_str().to_string(),
+            options,
+            |value, _, cx| {
+                set(
+                    handheld::PREFERENCE_KEY,
+                    Value::String(value.to_string()),
+                    cx,
+                )
+            },
+        )
+        .width(width)
+        .navigation_overrides(
+            FocusOverrides::new()
+                .with(
+                    FocusDirection::Up,
+                    if diagnostics {
+                        item(POSITION_SELECT_ID)
+                    } else {
+                        item(ENABLE_DIAGNOSTICS)
+                    },
+                )
+                .with(FocusDirection::Down, FocusOverrideTarget::Block),
+        )
+        .render(window);
+        group("big-picture-handheld-section-region", vec![select])
+    };
 
     let section = |title: &str, description: &str, content: AnyElement| {
         settings_section(
@@ -221,6 +306,14 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             "settings_diagnostics_section_title",
             "settings_diagnostics_section_description",
             diagnostics_group,
+        ))
+        .child(settings_section(
+            &crate::app::tr_or("big_picture.settings_handheld_section_title", "Handheld"),
+            text(&crate::app::tr_or(
+                "big_picture.settings_handheld_section_description",
+                "A layout for small screens held in the hands: battery, network and clock in the header, button hints along the bottom, denser pages and a System tab in these settings.",
+            )),
+            Some(handheld),
         ))
         .into_any_element()
 }

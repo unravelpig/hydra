@@ -502,9 +502,14 @@ impl FocusItem {
             .right(px(-right))
             .bottom(px(-bottom)),
         );
-        // no pointer clicks in gamepad mode
+        // no pointer clicks in gamepad mode (a handheld's screen takes
+        // taps in any mode: a tap after the pad is a tap)
         match click {
-            Some(click) if accept_mouse || super::pointer_events() => {
+            Some(click)
+                if accept_mouse
+                    || super::pointer_events()
+                    || crate::big_picture::handheld::enabled() =>
+            {
                 el.cursor_pointer().on_click(move |_, window, cx| {
                     (click.0)(window, cx);
                     window.refresh();

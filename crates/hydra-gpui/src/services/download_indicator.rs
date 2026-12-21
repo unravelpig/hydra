@@ -252,7 +252,11 @@ impl Indicator {
             &self.queue_order,
         );
         if live != self.live {
+            let previous = self.live.phase;
             self.live = live;
+            crate::big_picture::handheld::suspend_after::downloads_changed(
+                previous, live.phase, cx,
+            );
             cx.notify();
         }
     }

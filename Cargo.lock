@@ -3879,6 +3879,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hydra-fse"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "windows 0.62.2",
+ "winreg",
+]
+
+[[package]]
 name = "hydra-gamepad"
 version = "0.1.0"
 dependencies = [
@@ -3919,12 +3928,14 @@ dependencies = [
  "hydra-downloads",
  "hydra-emulators",
  "hydra-epic",
+ "hydra-fse",
  "hydra-gamepad",
  "hydra-i18n",
  "hydra-launch",
  "hydra-media",
  "hydra-save-stats",
  "hydra-store",
+ "hydra-system",
  "hydra-theme",
  "hydra-torrent",
  "hydra-update",
@@ -4106,6 +4117,13 @@ dependencies = [
  "serde",
  "serde_json",
  "tl",
+]
+
+[[package]]
+name = "hydra-system"
+version = "0.1.0"
+dependencies = [
+ "windows 0.62.2",
 ]
 
 [[package]]

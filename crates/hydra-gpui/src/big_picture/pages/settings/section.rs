@@ -18,6 +18,8 @@ pub fn settings_section(
     description: AnyElement,
     content: Option<AnyElement>,
 ) -> AnyElement {
+    // the handheld layout: each section is a card
+    let card = crate::big_picture::handheld::enabled();
     div()
         .flex()
         .flex_col()
@@ -25,6 +27,13 @@ pub fn settings_section(
         .gap(px(theme::spacing(4.)))
         .w_full()
         .min_w_0()
+        .when(card, |d| {
+            d.p(px(22.))
+                .rounded(px(18.))
+                .bg(theme::white(0.045))
+                .border_1()
+                .border_color(theme::white(0.06))
+        })
         .child(
             div()
                 .flex()
@@ -38,9 +47,9 @@ pub fn settings_section(
                     div()
                         .text_color(theme::text())
                         .opacity(0.8)
-                        .text_size(px(16.))
+                        .text_size(px(if card { 18. } else { 16. }))
                         .font_weight(FontWeight::BOLD)
-                        .line_height(px(16.))
+                        .line_height(px(if card { 20. } else { 16. }))
                         .child(crate::big_picture::components::exact(title)),
                 )
                 .child(

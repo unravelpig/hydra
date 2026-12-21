@@ -35,6 +35,16 @@ use crate::images::{ImageCache, Recipe};
 
 /// The collapsed width.
 pub const COLLAPSED_WIDTH: f32 = 72.;
+
+/// The width the collapsed sidebar and its gap take from the page: none in
+/// the handheld layout, whose navigation is the tabs along the top.
+pub fn spacer() -> f32 {
+    if crate::big_picture::handheld::enabled() {
+        0.
+    } else {
+        COLLAPSED_WIDTH + theme::spacing(4.)
+    }
+}
 /// The width while hovered, focused or held open.
 pub const EXPANDED_WIDTH: f32 = 328.;
 /// A game row (a route anchor with a 32px icon) and the list's gap.

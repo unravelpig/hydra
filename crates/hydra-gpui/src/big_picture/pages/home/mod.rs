@@ -48,6 +48,12 @@ const PAGE_REGION_ID: &str = nav_ids::HOME_PAGE_REGION_ID;
 const HARD_PLATINUMS_GRID_REGION_ID: &str = "home-hard-platinums-grid";
 const TRENDING_GAMES_CAROUSEL_REGION_ID: &str = "home-trending-games-carousel";
 const WEEKLY_GAMES_CAROUSEL_REGION_ID: &str = "home-weekly-games-carousel";
+/// Handhelds: the library's last played games, above the store's rows.
+const RECENT_GAMES_CAROUSEL_REGION_ID: &str = "home-recent-games-carousel";
+/// Handhelds: the width of "Continue Playing"'s covers.
+const RECENT_CARD_W: f32 = 246.;
+/// How many games "Continue Playing" shows.
+const RECENT_GAMES: usize = 12;
 /// The challenge grid's row gap, then its column gap.
 const GRID_ROW_GAP: f32 = 16.;
 const GRID_COLUMN_GAP: f32 = 128.;
@@ -64,6 +70,47 @@ fn trending_item_id(game: &HomeGame) -> String {
     format!("home-trending-game-{}", identity(game))
 }
 
+fn recent_item_id(game: &HomeGame) -> String {
+    format!("home-recent-game-{}", identity(game))
+}
+
+/// Handhelds: the time put into a game of "Continue Playing" ("34h
+/// played"), under its cover.
+fn played_caption(game: &HomeGame) -> Option<SharedString> {
+    if !crate::big_picture::handheld::enabled() {
+        return None;
+    }
+    let ms = crate::big_picture::library::games()
+        .iter()
+        .find(|g| g.shop() == game.shop && g.object_id() == game.object_id)?
+        .displayed_play_time();
+    (ms > 0.).then(|| {
+        format!(
+            "{} {}",
+            hydra_bp_data::library_page::hero_playtime_label(Some(ms)),
+            crate::app::tr_or("big_picture.hero_played", "played")
+        )
+        .into()
+    })
+}
+
+/// The library's games by last session, newest first (the games never
+/// played are left out). The dates are ISO 8601 in UTC, so their text
+/// sorts as they do.
+fn recent_games(library: &[LibraryGame]) -> Vec<HomeGame> {
+    let mut played: Vec<(&str, &LibraryGame)> = library
+        .iter()
+        .filter(|game| !game.flag("isDeleted"))
+        .filter_map(|game| Some((game.str("lastTimePlayed")?, game)))
+        .collect();
+    played.sort_by(|a, b| b.0.cmp(a.0));
+    played
+        .into_iter()
+        .filter_map(|(_, game)| data::normalize(&serde_json::Value::Object((*game.0).clone())))
+        .take(RECENT_GAMES)
+        .collect()
+}
+
 fn weekly_item_id(game: &HomeGame) -> String {
     format!("home-weekly-game-{}", identity(game))
 }
@@ -71,6 +118,7 @@ fn weekly_item_id(game: &HomeGame) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Section {
     Hero,
+    Recent,
     Weekly,
     Trending,
     Challenge,
@@ -101,6 +149,12 @@ pub struct HomePage {
     weekly: Vec<HomeGame>,
     hot: Vec<HomeGame>,
     hard_platinums: Vec<HomeGame>,
+    /// Handhelds: the last played games, from the library every frame.
+    /// Handhelds: the last game played, shown in the hero.
+    last_played: Option<HomeGame>,
+    /// Handhelds: the games played before it ("Continue Playing").
+    recent: Vec<HomeGame>,
+    recent_carousel: FocusCarouselState,
     scroll: ScrollHandle,
     hero: super::library::hero::HeroState,
     hero_adding: bool,
@@ -146,6 +200,10 @@ fn settings_explorer_access(
     root: &mut BigPicture,
 ) -> &mut crate::big_picture::modals::file_explorer::FileExplorerModal {
     &mut root.pages.home.settings_modal.explorer
+}
+
+fn recent_access(root: &mut BigPicture) -> &mut FocusCarouselState {
+    &mut root.pages.home.recent_carousel
 }
 
 fn weekly_access(root: &mut BigPicture) -> &mut FocusCarouselState {
@@ -212,6 +270,9 @@ impl HomePage {
             weekly: Vec::new(),
             hot: Vec::new(),
             hard_platinums: Vec::new(),
+            last_played: None,
+            recent: Vec::new(),
+            recent_carousel: Default::default(),
             scroll: ScrollHandle::new(),
             hero: Default::default(),
             hero_adding: false,
@@ -296,8 +357,11 @@ impl HomePage {
 
     fn available_sections(&self) -> Vec<Section> {
         let mut sections = Vec::new();
-        if self.featured.is_some() {
+        if self.featured.is_some() || self.last_played.is_some() {
             sections.push(Section::Hero);
+        }
+        if !self.recent.is_empty() {
+            sections.push(Section::Recent);
         }
         if !self.weekly.is_empty() {
             sections.push(Section::Weekly);
@@ -587,16 +651,31 @@ impl HomePage {
 
     /// The page for `/`.
     pub fn render(&mut self, window: &mut Window, cx: &mut Context<BigPicture>) -> AnyElement {
+        crate::big_picture::handheld::top_bar::scrolled(
+            "/",
+            -f32::from(self.scroll.offset().y),
+        );
         art::begin_frame();
         if !self.mounted {
             self.mount(cx);
         }
         let viewport = window.viewport_size();
         // the content area (the window less the sidebar spacer)
-        let page_w = (f32::from(viewport.width) - 88.).max(1.);
+        let page_w =
+            (f32::from(viewport.width) - crate::big_picture::layout::sidebar::spacer()).max(1.);
         // the carousels and the challenge section: 64px sides
         let inner_w = (page_w - 2. * theme::spacing(16.)).max(1.);
         let library = crate::big_picture::library::games();
+        // handhelds open on the player's own games: the last one played is
+        // the hero, the rest follow in "Continue Playing"
+        let mut recent = if crate::big_picture::handheld::enabled() {
+            recent_games(&library)
+        } else {
+            Vec::new()
+        };
+        // the hero's game does not show again in the row
+        self.last_played = (!recent.is_empty()).then(|| recent.remove(0));
+        self.recent = recent;
 
         // the hero's effect: focusing one of its actions shows it whole
         let focus = nav::current_focus_id().or_else(|| self.last_focus.clone());
@@ -608,6 +687,20 @@ impl HomePage {
                     window,
                 );
             }
+            // handhelds: "Continue Playing" just under the bar, the next row
+            // showing only its top
+            if crate::big_picture::handheld::enabled()
+                && focus
+                    .as_deref()
+                    .is_some_and(|id| id.starts_with("home-recent-game-"))
+            {
+                let top = hero::height() - crate::big_picture::handheld::header_pull() - 34.;
+                nav::scroll::animate(
+                    SCROLL_ID,
+                    hydra_bp_nav::auto_scroll::ScrollOffsets { left: 0., top: top.into() },
+                    window,
+                );
+            }
             self.last_focus = focus;
         }
 
@@ -616,6 +709,7 @@ impl HomePage {
             |section: Section, entry: FocusDirection| -> Option<FocusOverrideTarget> {
                 let region = match section {
                     Section::Hero => return None,
+                    Section::Recent => RECENT_GAMES_CAROUSEL_REGION_ID,
                     Section::Weekly => WEEKLY_GAMES_CAROUSEL_REGION_ID,
                     Section::Trending => TRENDING_GAMES_CAROUSEL_REGION_ID,
                     Section::Challenge => HARD_PLATINUMS_GRID_REGION_ID,
@@ -651,12 +745,24 @@ impl HomePage {
         let content = nav::elements::in_scroll(SCROLL_ID, || {
             Group::vertical(PAGE_REGION_ID).scope(|| {
                 // the hero
-                let hero = self.featured.clone().map(|game| {
+                let hero_game = self
+                    .last_played
+                    .clone()
+                    .or_else(|| self.featured.clone());
+                let hero = hero_game.map(|game| {
                     let state = hydra_bp_data::helpers::library_game_state::library_game_state(
                         &library,
                         &game.shop,
                         &game.object_id,
                     );
+                    // handhelds: the hero's cloud save card wants the game's
+                    // cloud save state
+                    if crate::big_picture::handheld::enabled()
+                        && state.library_game.is_some()
+                        && !crate::cloud_save::page::shows_game(&game.shop, &game.object_id)
+                    {
+                        crate::cloud_save::page::open(&game.shop, &game.object_id, false, false);
+                    }
                     let down = sections
                         .iter()
                         .find(|s| **s != Section::Hero)
@@ -717,12 +823,27 @@ impl HomePage {
                     element
                 });
 
+                let recent = self.render_carousel(
+                    "Continue Playing",
+                    // handhelds: the games' covers, standing
+                    if crate::big_picture::handheld::enabled() {
+                        CardVariant::Vertical
+                    } else {
+                        CardVariant::Horizontal
+                    },
+                    RECENT_GAMES_CAROUSEL_REGION_ID,
+                    Section::Recent,
+                    &hero_actions_target,
+                    next_below(Section::Recent),
+                    inner_w,
+                    window,
+                );
                 let weekly = self.render_carousel(
                     "Popular on Hydra",
                     CardVariant::Vertical,
                     WEEKLY_GAMES_CAROUSEL_REGION_ID,
                     Section::Weekly,
-                    &hero_actions_target,
+                    &previous_above(Section::Weekly),
                     next_below(Section::Weekly),
                     inner_w,
                     window,
@@ -752,6 +873,7 @@ impl HomePage {
                     .w(px(page_w))
                     .child(nav::elements::region_probe(PAGE_REGION_ID))
                     .children(hero)
+                    .children(recent)
                     .children(weekly)
                     .children(trending)
                     .children(challenge)
@@ -785,7 +907,7 @@ impl HomePage {
             .child(
                 div()
                     .absolute()
-                    .top(px(-theme::HEADER_HEIGHT))
+                    .top(px(-crate::big_picture::handheld::header_pull()))
                     .left_0()
                     .right_0()
                     .bottom_0()
@@ -831,6 +953,7 @@ impl HomePage {
         window: &mut Window,
     ) -> Option<AnyElement> {
         let games = match section {
+            Section::Recent => &self.recent,
             Section::Weekly => &self.weekly,
             _ => &self.hot,
         };
@@ -843,6 +966,7 @@ impl HomePage {
             .enumerate()
             .map(|(index, game)| {
                 let item_id = match section {
+                    Section::Recent => recent_item_id(game),
                     Section::Weekly => weekly_item_id(game),
                     _ => trending_item_id(game),
                 };
@@ -874,6 +998,12 @@ impl HomePage {
                     title: game.title.clone().into(),
                     image_url,
                     download_source_count: game.download_sources.len(),
+                    badge: (section == Section::Recent)
+                        .then(|| {
+                            download_badge(&game.shop, &game.object_id)
+                                .or_else(|| played_caption(game))
+                        })
+                        .flatten(),
                     overrides,
                     on_activate: navigate_handler(hydra_bp_data::helpers::game::game_details_path(
                         &game.shop,
@@ -885,28 +1015,45 @@ impl HomePage {
             })
             .collect();
         let state = match section {
+            Section::Recent => &mut self.recent_carousel,
             Section::Weekly => &mut self.weekly_carousel,
             _ => &mut self.trending_carousel,
         };
+        // handhelds: "Continue Playing" has the larger covers, and scrolls
+        // the page to itself
+        let own_row = section == Section::Recent && crate::big_picture::handheld::enabled();
         let carousel = FocusCarousel {
             title: Some(crate::big_picture::components::exact(title)),
             region_id: region_id.to_string(),
             variant,
-            card_width: variant.card_width(),
+            card_width: if own_row {
+                RECENT_CARD_W
+            } else {
+                variant.card_width()
+            },
             width,
             show_right_fade: true,
             items,
             access: match section {
+                Section::Recent => recent_access,
                 Section::Weekly => weekly_access,
                 _ => trending_access,
             },
         }
-        .render(state, window);
-        // the carousel's padding: 0 64px 64px
+        .render_with(
+            crate::big_picture::components::focus_carousel::CarouselOptions {
+                page_scrolls: own_row,
+                ..Default::default()
+            },
+            state,
+            window,
+        );
+        // the carousel's padding: 0 64px 64px (handhelds: the next row
+        // only shows its top under "Continue Playing")
         Some(
             div()
                 .px(px(theme::spacing(16.)))
-                .pb(px(theme::spacing(16.)))
+                .pb(px(if own_row { 100. } else { theme::spacing(16.) }))
                 .child(carousel)
                 .into_any_element(),
         )
@@ -1269,4 +1416,46 @@ fn challenge_overrides(ids: &[String], up_region: &str) -> HashMap<String, Focus
         }
     }
     map
+}
+
+/// What a game of the player's is doing, for its card's corner: downloading
+/// (with its progress), waiting in the queue, paused.
+fn download_badge(shop: &str, object_id: &str) -> Option<SharedString> {
+    let text = |key: &str, default: &str| crate::app::tr_or(&format!("big_picture.{key}"), default);
+    crate::big_picture::library::with_store(|store| {
+        let game = store
+            .download_library()
+            .iter()
+            .find(|game| game.shop() == shop && game.object_id() == object_id)?;
+        let download = game.download()?;
+        let progress = download
+            .get("progress")
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(0.);
+        // the live packet is ahead of the record (heard from now on: the
+        // store listens once a page asks)
+        crate::big_picture::init_downloads_store();
+        let progress = crate::big_picture::with_downloads_store(|live| {
+            live.last_packet
+                .as_ref()
+                .filter(|packet| packet.game_id == game.id())
+                .map(|packet| packet.progress)
+        })
+        .map_or(progress, |live| live.max(progress));
+        if hydra_core::library::is_downloading(game) {
+            return Some(
+                format!(
+                    "{} · {:.0} %",
+                    text("badge_downloading", "Downloading"),
+                    (progress * 100.).clamp(0., 100.)
+                )
+                .into(),
+            );
+        }
+        match game.download_status() {
+            Some("paused") if game.download_queued() => Some(text("badge_queued", "Queued")),
+            Some("paused") => Some(text("badge_paused", "Paused")),
+            _ => None,
+        }
+    })
 }

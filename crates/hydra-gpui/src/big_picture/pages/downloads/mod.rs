@@ -87,6 +87,8 @@ struct LiveStats {
     progress_label: String,
     transfer: String,
     eta: String,
+    /// The time left alone ("3 minutes"), for a sentence of the caller's.
+    eta_plain: String,
     speed: String,
     peak: String,
     /// The speed history's samples, zeros first.
@@ -130,6 +132,7 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
         progress_label: "0%".into(),
         transfer: "-- / --".into(),
         eta: "--".into(),
+        eta_plain: "--".into(),
         speed: "0 B/s".into(),
         peak: "0 B/s".into(),
         speed_history: history.clone(),
@@ -165,6 +168,7 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
         _ => (record_bytes, number("fileSize")),
     };
     // the ETA: from now to now + the time remaining, with a suffix
+    let mut eta_plain = None;
     let eta = packet
         .as_ref()
         .filter(|_| live && !extracting)
@@ -172,6 +176,12 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
             Eta::In(ms) => {
                 let now = crate::app::now_ms();
                 let language = crate::app::i18n().language().to_string();
+                eta_plain = Some(hydra_bp_data::format::format_distance(
+                    &language,
+                    now + ms,
+                    now,
+                    false,
+                ));
                 Some(hydra_bp_data::format::format_distance(
                     &language,
                     now + ms,
@@ -202,6 +212,9 @@ fn live_stats(active: Option<&LibraryGame>) -> LiveStats {
         progress,
         progress_label: format_progress(Some(progress)),
         transfer,
+        eta_plain: eta_plain
+            .or_else(|| eta.clone())
+            .unwrap_or_else(|| "--".into()),
         eta: eta.unwrap_or_else(|| "--".into()),
         speed: if resume || zero_speed {
             "0 B/s".into()
@@ -428,6 +441,10 @@ impl DownloadsPage {
         // the header's title, "Downloads", goes through the shell's `exact`
         // ("Download" in English)
 
+        crate::big_picture::handheld::top_bar::scrolled(
+            "/downloads",
+            -f32::from(self.scroll.offset().y),
+        );
         art::begin_frame();
         crate::big_picture::init_downloads_store();
         self.refresh_layout();
@@ -502,6 +519,32 @@ impl DownloadsPage {
                         window,
                     )
                 });
+                // the handheld layout: only the lists that hold something
+                // (an empty one is a drop target, for a drag alone), then
+                // what happens when the queue is over
+                let handheld = crate::big_picture::handheld::enabled();
+                let moving = self.drag.is_some() || self.move_mode.is_some();
+                let queued = (!handheld || moving || !games.queued.is_empty()).then_some(queued);
+                let paused = (!handheld || moving || !games.paused.is_empty()).then_some(paused);
+                let suspend = handheld.then(|| {
+                    use crate::big_picture::handheld::suspend_after;
+                    let on = suspend_after::wanted();
+                    crate::big_picture::handheld::switch_row(
+                        "downloads-suspend-after",
+                        "power",
+                        crate::app::tr_or(
+                            "big_picture.suspend_after_title",
+                            "Suspend when finished",
+                        ),
+                        crate::app::tr_or(
+                            "big_picture.suspend_after_description",
+                            "The device goes to sleep when the download queue is over",
+                        ),
+                        on,
+                        Handler::new(move |_, cx| suspend_after::set(!on, cx)),
+                        None,
+                    )
+                });
                 div()
                     .relative()
                     .flex()
@@ -512,9 +555,10 @@ impl DownloadsPage {
                     .child(nav::elements::region_probe(PAGE_REGION_ID))
                     .child(hero)
                     .child(stats)
-                    .child(queued)
-                    .child(paused)
+                    .children(queued)
+                    .children(paused)
                     .children(completed)
+                    .children(suspend)
                     .into_any_element()
             })
         });
@@ -546,7 +590,7 @@ impl DownloadsPage {
             .child(
                 div()
                     .absolute()
-                    .top(px(-theme::HEADER_HEIGHT))
+                    .top(px(-crate::big_picture::handheld::header_pull()))
                     .left_0()
                     .right_0()
                     .bottom_0()
@@ -633,7 +677,201 @@ impl DownloadsPage {
     }
 
     /// The hero: the empty drop zone, or the active download.
+    /// The handheld layout's hero: a card with the download's numbers and
+    /// its two actions.
+    fn render_hero_handheld(
+        &mut self,
+        active: Option<&LibraryGame>,
+        window: &mut Window,
+    ) -> AnyElement {
+        const CARD_H: f32 = 250.;
+        const RADIUS: f32 = 20.;
+        let scale = window.scale_factor();
+        let card_w = (f32::from(window.viewport_size().width)
+            - crate::big_picture::layout::sidebar::spacer()
+            - 128.)
+            .max(1.);
+        self.hero_accent = None;
+        let src = active
+            .and_then(download_cover_image_url)
+            .unwrap_or_default();
+        let picture = (!src.is_empty())
+            .then(|| {
+                crate::big_picture::components::vertical_game_card::cover_art(
+                    &src, card_w, CARD_H, scale,
+                )
+            })
+            .and_then(|art| match art {
+                art::Art::Ready { image, .. } => Some(image),
+                _ => None,
+            });
+        let stats = live_stats(active);
+        let paused = active.is_some_and(|g| g.download_status() == Some("paused"));
+        let actions = active.map(|game| self.render_active_hero(game, None, window));
+        let accent = crate::big_picture::handheld::accent();
+        let text = |key: &str, default: &str| {
+            crate::app::tr_or(&format!("big_picture.{key}"), default)
+        };
+        let detail = if active.is_none() {
+            String::new()
+        } else if paused {
+            text("downloads_paused", "Paused").to_string()
+        } else {
+            format!(
+                "{}  ·  {}",
+                text("downloads_left", "{{n}} left").replace("{{n}}", &stats.eta_plain),
+                stats.speed
+            )
+        };
+        let title = active
+            .map(|g| g.title().to_string())
+            .unwrap_or_else(|| text("downloads_idle", "Nothing downloading").to_string());
+        let card = div()
+            .id("downloads-hero")
+            .relative()
+            .flex_none()
+            .w_full()
+            .h(px(CARD_H))
+            .rounded(px(RADIUS))
+            .bg(theme::white(0.05))
+            .children(picture.map(|image| {
+                img(ImageSource::Render(image))
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .rounded(px(RADIUS))
+                    .object_fit(ObjectFit::Fill)
+            }))
+            // the art fades under the text
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(RADIUS))
+                    .bg(gpui::linear_gradient(
+                        90.,
+                        gpui::linear_color_stop(crate::theme::rgba8(8, 10, 12, 0.94), 0.25),
+                        gpui::linear_color_stop(crate::theme::rgba8(8, 10, 12, 0.25), 1.),
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(RADIUS))
+                    .border_1()
+                    .border_color(theme::white(0.08)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(theme::spacing(10.)))
+                    .px(px(34.))
+                    .child(moves::rect_probe(&self.drop_rects, |r| &mut r.hero))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .max_w(px(720.))
+                            .gap(px(theme::spacing(3.)))
+                            .child(
+                                div()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .text_size(px(32.))
+                                    .line_height(px(38.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(theme::white(1.))
+                                    .child(title),
+                            )
+                            .when(active.is_some(), |d| {
+                                d.child(
+                                    div()
+                                        .flex()
+                                        .items_end()
+                                        .gap(px(theme::spacing(3.)))
+                                        .child(
+                                            div()
+                                                .text_size(px(54.))
+                                                .line_height(px(56.))
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(theme::white(1.))
+                                                .child(format!("{:.0}%", (stats.progress * 100.).clamp(0., 100.))),
+                                        )
+                                        .child(
+                                            div()
+                                                .pb(px(7.))
+                                                .text_size(px(20.))
+                                                .line_height(px(24.))
+                                                .text_color(theme::white(0.72))
+                                                .child(detail),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .relative()
+                                        .w_full()
+                                        .h(px(6.))
+                                        .rounded_full()
+                                        .bg(theme::white(0.16))
+                                        .child(
+                                            div()
+                                                .absolute()
+                                                .top_0()
+                                                .left_0()
+                                                .h_full()
+                                                .w(gpui::relative(
+                                                    (stats.progress as f32).clamp(0., 1.),
+                                                ))
+                                                .rounded_full()
+                                                .bg(accent),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(15.))
+                                        .line_height(theme::normal_line_height(15.))
+                                        .text_color(theme::white(0.62))
+                                        .child(stats.transfer.replace(
+                                            " / ",
+                                            &format!(" {} ", text("downloads_of", "of")),
+                                        )),
+                                )
+                            }),
+                    )
+                    .children(actions),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(theme::spacing(6.)))
+            .pt(px(theme::HEADER_HEIGHT + 34.))
+            .child(
+                div()
+                    .text_size(px(30.))
+                    .line_height(px(36.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme::white(1.))
+                    .child(crate::app::tr_or(
+                        "big_picture.handheld_tab_downloads",
+                        "Downloads",
+                    )),
+            )
+            .child(card)
+            .into_any_element()
+    }
+
     fn render_hero(&mut self, active: Option<&LibraryGame>, window: &mut Window) -> AnyElement {
+        if crate::big_picture::handheld::enabled() {
+            return self.render_hero_handheld(active, window);
+        }
         // the empty hero brightens 1.08 while a drop targets it: GPUI has no
         // brightness filter; the empty hero's only ink is its text on the page
         // colour, so the colours are scaled instead
@@ -653,7 +891,11 @@ impl DownloadsPage {
         // hero's), and the accent colour taken from the art
         let scale = window.scale_factor();
         let (w, h) = (
-            ((f32::from(window.viewport_size().width) - 88. - 128.) * scale).round() as u32,
+            ((f32::from(window.viewport_size().width)
+                - crate::big_picture::layout::sidebar::spacer()
+                - 128.)
+                * scale)
+                .round() as u32,
             (550. * scale).round() as u32,
         );
         let src = active
@@ -819,6 +1061,30 @@ impl DownloadsPage {
             ))
             .disabled(actions_disabled)
             .on_click(cancel);
+        // the handheld card holds the two actions alone, in its own words
+        if crate::big_picture::handheld::enabled() {
+            pause_button.label = Some(crate::app::tr_or(
+                if paused {
+                    "big_picture.downloads_resume"
+                } else {
+                    "big_picture.downloads_pause"
+                },
+                if paused { "Resume" } else { "Pause" },
+            ));
+            let cancel_button = cancel_button.variant(Variant::Secondary);
+            return Group::horizontal(HERO_ACTIONS_REGION_ID).scope(|| {
+                div()
+                    .relative()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(theme::spacing(4.)))
+                    .child(nav::elements::region_probe(HERO_ACTIONS_REGION_ID))
+                    .child(pause_button.render(window))
+                    .child(cancel_button.render(window))
+                    .into_any_element()
+            });
+        }
         // the logo: 420x210, contained at the left, else the title (56px /
         // 700, the primary colour, line height 1)
         let scale = window.scale_factor();
@@ -918,6 +1184,10 @@ impl DownloadsPage {
 
     /// The progress and network stats panels.
     fn render_stats(&mut self, active: Option<&LibraryGame>) -> AnyElement {
+        // the handheld card carries the numbers
+        if crate::big_picture::handheld::enabled() {
+            return div().into_any_element();
+        }
         let stats = live_stats(active);
         let accent = self.hero_accent.unwrap_or(theme::primary());
         let progress = stats.progress as f32;
@@ -1126,15 +1396,23 @@ impl DownloadsPage {
                     .font_weight(FontWeight::BOLD)
                     .line_height(theme::normal_line_height(20.))
                     .text_color(theme::text())
+                    .when(crate::big_picture::handheld::enabled(), |d| {
+                        // a quiet label
+                        d.text_size(px(17.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::white(0.6))
+                    })
                     .child(exact(title)),
             )
-            .child(
-                div()
-                    .text_size(px(24.))
-                    .line_height(theme::normal_line_height(24.))
-                    .text_color(theme::text_secondary())
-                    .child(games.len().to_string()),
-            );
+            .when(!crate::big_picture::handheld::enabled(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(24.))
+                        .line_height(theme::normal_line_height(24.))
+                        .text_color(theme::text_secondary())
+                        .child(games.len().to_string()),
+                )
+            });
         let region = format!(
             "downloads-section-{}",
             title.to_lowercase().replace(' ', "-")
@@ -1328,10 +1606,60 @@ impl DownloadsPage {
         .unwrap_or_else(|| size_label.clone());
         let meta = download_meta_label(game);
         let language = crate::app::i18n().language().to_string();
+        // the handheld layout: a download that has not started says when it
+        // will and whether it fits, in place of an empty bar
+        let waiting = crate::big_picture::handheld::enabled()
+            && variant != Variant2::Completed
+            && number("bytesDownloaded").unwrap_or(0.) <= 0.;
+        let words = |key: &str, default: &str| {
+            crate::app::tr_or(&format!("big_picture.{key}"), default).to_string()
+        };
+        let secondary = if !waiting {
+            secondary
+        } else if variant == Variant2::Paused {
+            format!("{size_label}  ·  {}", words("downloads_paused", "Paused"))
+        } else {
+            let place = self.shown.queued.iter().position(|g| g.id() == game.id());
+            let before = match place {
+                Some(0) | None => self.shown.active.as_ref(),
+                Some(n) => self.shown.queued.get(n - 1),
+            };
+            match before {
+                Some(before) => format!(
+                    "{size_label}  ·  {}",
+                    words("downloads_starts_after", "starts after {{game}}")
+                        .replace("{{game}}", before.title())
+                ),
+                None => size_label.clone(),
+            }
+        };
+        let room = waiting
+            .then(|| {
+                let free = crate::big_picture::handheld::free_space(
+                    download
+                        .and_then(|d| d.get("downloadPath"))
+                        .and_then(|v| v.as_str())?,
+                )? as f64;
+                let fits = number("fileSize").is_none_or(|size| size <= free);
+                let (key, default) = if fits {
+                    ("downloads_room", "Enough room: {{n}} free")
+                } else {
+                    ("downloads_no_room", "Not enough room: {{n}} free")
+                };
+                Some((
+                    words(key, default).replace("{{n}}", &crate::data::format_bytes(free)),
+                    fits,
+                ))
+            })
+            .flatten();
 
         // the cover: 18% of the window's width within 176..272px, 460 / 215
         let viewport_w = f32::from(window.viewport_size().width);
-        let cover_w = (viewport_w * 0.18).clamp(176., 272.);
+        let cover_w = if crate::big_picture::handheld::enabled() {
+            170.
+        } else {
+            (viewport_w * 0.18).clamp(176., 272.)
+        };
         let cover_h = cover_w * 215. / 460.;
         let (cw, ch) = (
             (cover_w * scale).round() as u32,
@@ -1460,6 +1788,18 @@ impl DownloadsPage {
         // (completed), the actions
         let progress = number("progress").unwrap_or(0.).clamp(0., 1.) as f32;
         let progress_el = (variant != Variant2::Completed).then(|| {
+            if let Some((text, fits)) = room.clone() {
+                let color = if fits {
+                    theme::text_secondary()
+                } else {
+                    crate::theme::rgba8(255, 176, 96, 1.)
+                };
+                return div()
+                    .flex()
+                    .flex_none()
+                    .justify_end()
+                    .child(line(15., FontWeight::NORMAL, color, text));
+            }
             div()
                 .flex()
                 .flex_col()
@@ -1667,6 +2007,13 @@ impl DownloadsPage {
             .border_1()
             .border_color(border)
             .bg(bg)
+            // the handheld layout: every row is a card
+            .when(crate::big_picture::handheld::enabled(), |d| {
+                d.p(px(14.))
+                    .gap(px(24.))
+                    .rounded(px(16.))
+                    .when(grab_level <= 0., |d| d.bg(theme::white(0.045)))
+            })
             // the move-grabbed shadows: a 1px ring at 45% primary, `0 10px 28px`
             // 20% black (no transition)
             .when(grabbed, |d| {
@@ -1691,7 +2038,11 @@ impl DownloadsPage {
             )
             // (the card has a 1px border: the outline goes round it)
             .when(focus_visible, |d| {
-                d.child(outline_around_border(2., 2., 12., 1., theme::primary()))
+                if crate::big_picture::handheld::enabled() {
+                    d.child(outline_around_border(3., 3., 16., 1., theme::white(1.)))
+                } else {
+                    d.child(outline_around_border(2., 2., 12., 1., theme::primary()))
+                }
             });
         if ghost {
             return main.into_any_element();

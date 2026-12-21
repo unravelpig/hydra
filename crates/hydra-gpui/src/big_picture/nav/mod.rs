@@ -790,6 +790,11 @@ pub fn last_focused_in_region(region_id: &str) -> Option<String> {
     })
 }
 
+/// Makes `node_id` the item remembered in `region_id`.
+pub fn set_last_focused_in_region(region_id: &str, node_id: &str) {
+    with(|nav| nav.service.set_last_focused_in_region(region_id, node_id));
+}
+
 /// The current input mode.
 pub fn input_mode() -> InputMode {
     with(|nav| nav.input_mode.mode())

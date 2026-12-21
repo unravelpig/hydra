@@ -1202,6 +1202,13 @@ impl NavigationService {
             .map(String::as_str)
     }
 
+    /// Makes `node_id` the region's remembered node (where a move into the
+    /// region that prefers the remembered focus lands).
+    pub fn set_last_focused_in_region(&mut self, region_id: &str, node_id: &str) {
+        self.last_focused_by_region_id
+            .set(region_id, node_id.to_string());
+    }
+
     /// The id waiting in [`Self::request_focus_when_available`], if any.
     pub fn pending_requested_focus_id(&self) -> Option<&str> {
         self.pending_requested_focus_id.as_deref()

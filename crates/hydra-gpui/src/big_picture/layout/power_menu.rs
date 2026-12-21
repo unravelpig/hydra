@@ -144,6 +144,16 @@ fn can_control_system() -> bool {
 /// for the command).
 /// Test mode refuses it there (`test_mode::block("power action")`), and a
 /// Big Picture test window never gets this far.
+/// Suspends the system now, without asking (the downloads are over and the
+/// player asked for it beforehand).
+pub(in crate::big_picture) fn suspend_now() {
+    std::thread::spawn(|| {
+        if let Err(error) = execute(PowerAction::Suspend) {
+            log::warn!("big picture: suspend after downloads: {error}");
+        }
+    });
+}
+
 fn execute(action: PowerAction) -> Result<(), String> {
     if crate::big_picture::dev::fixed_size().is_some() {
         log::warn!("big picture: power action {action:?} refused in a test window");

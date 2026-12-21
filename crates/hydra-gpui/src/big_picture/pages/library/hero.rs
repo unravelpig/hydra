@@ -21,6 +21,28 @@ use crate::big_picture::theme;
 
 /// The hero's height.
 pub const HERO_HEIGHT: f32 = 600.;
+/// On a handheld the hero is shorter: the grid starts on the first screen.
+const HANDHELD_HERO_HEIGHT: f32 = 430.;
+
+/// The logo's box height for the current layout.
+fn logo_height() -> f32 {
+    if crate::big_picture::handheld::enabled() {
+        110.
+    } else {
+        210.
+    }
+}
+
+/// The hero's height for the current layout.
+pub fn height() -> f32 {
+    if crate::big_picture::handheld::enabled() {
+        // no hero there (Home has it): the room the top bar takes
+        let _ = HANDHELD_HERO_HEIGHT;
+        theme::HEADER_HEIGHT + 20.
+    } else {
+        HERO_HEIGHT
+    }
+}
 /// The background layers' fade: 0.3s cubic-bezier(0.33, 1, 0.68, 1).
 const LAYER_FADE_MS: f32 = 300.;
 /// The art's drift: 20s ease-in-out, back and forth, forever.
@@ -87,10 +109,10 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
     let scale = window.scale_factor();
     let viewport = window.viewport_size();
     // the hero is the page's width: the window less the sidebar spacer
-    let width = (f32::from(viewport.width) - 88.).max(1.);
+    let width = (f32::from(viewport.width) - crate::big_picture::layout::sidebar::spacer()).max(1.);
     let (device_w, device_h) = (
         (width * scale).round() as u32,
-        (HERO_HEIGHT * scale).round() as u32,
+        (height() * scale).round() as u32,
     );
     let game = props.game;
     let assets = resolve_preferred_game_assets(game.map(|g| &*g.0), None);
@@ -103,7 +125,7 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
         .relative()
         .flex_none()
         .w_full()
-        .h(px(HERO_HEIGHT))
+        .h(px(height()))
         .overflow_hidden()
         .bg(theme::background())
         // the scroll anchor: the hero actions scroll the whole hero into view
@@ -135,6 +157,25 @@ pub fn overlay_gradient(device_h: u32) -> art::Art {
             180.,
             &stops,
             &[Some(0.44)],
+        )))
+    })
+}
+
+/// The handheld home's overlay: the picture stays bright down to the
+/// middle, then fades to the background for the row under it.
+pub fn overlay_gradient_bright(device_h: u32) -> art::Art {
+    art::art(&format!("bp-hero-overlay-bright:{device_h}"), move |_| {
+        let stops = [
+            (Premul::rgba(8, 8, 8, 0.), 0.),
+            (Premul::rgba(8, 8, 8, 0.18), 0.42),
+            (Premul::rgba(8, 8, 8, 1.), 0.9),
+        ];
+        Some(Made::from(art::linear_gradient_image(
+            1,
+            device_h,
+            180.,
+            &stops,
+            &[None, None],
         )))
     })
 }
@@ -457,7 +498,10 @@ fn content(
     let game = props.game;
     let scale = window.scale_factor();
     let logo = (!logo_src.is_empty()).then(|| {
-        let (w, h) = ((337. * scale).round() as u32, (210. * scale).round() as u32);
+        let (w, h) = (
+            (337. * scale).round() as u32,
+            (logo_height() * scale).round() as u32,
+        );
         art::picture(
             &format!("bp-hero-logo:{w}x{h}:{logo_src}"),
             logo_src,
@@ -471,7 +515,7 @@ fn content(
         .items_center()
         .justify_start()
         .w(px(337.))
-        .h(px(210.))
+        .h(px(logo_height()))
         .flex_none()
         .map(|d| match logo.as_ref().and_then(|art| art.ready()) {
             Some((image, (w, h))) => d.child(

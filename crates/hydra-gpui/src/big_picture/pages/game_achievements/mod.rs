@@ -689,7 +689,7 @@ impl GameAchievementsPage {
                 .child(
                     div()
                         .absolute()
-                        .top(px(-theme::HEADER_HEIGHT))
+                        .top(px(-crate::big_picture::handheld::header_pull()))
                         .left_0()
                         .right_0()
                         .bottom_0()
@@ -1021,7 +1021,7 @@ impl GameAchievementsPage {
             .child(
                 div()
                     .absolute()
-                    .top(px(-theme::HEADER_HEIGHT))
+                    .top(px(-crate::big_picture::handheld::header_pull()))
                     .left_0()
                     .right_0()
                     .bottom_0()
@@ -1071,7 +1071,9 @@ fn with_page(cx: &mut gpui::App, generation: u64, f: impl FnOnce(&mut Data)) {
 /// the bottom left.
 fn hero(hero_src: &str, logo_src: &str, since: Instant, window: &mut Window) -> AnyElement {
     let scale = window.scale_factor();
-    let width = (f32::from(window.viewport_size().width) - 88.).max(1.);
+    let width = (f32::from(window.viewport_size().width)
+        - crate::big_picture::layout::sidebar::spacer())
+    .max(1.);
     let (w, h) = (
         (width * scale).round() as u32,
         (HERO_HEIGHT * scale).round() as u32,

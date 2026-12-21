@@ -15,14 +15,30 @@ use crate::big_picture::components::button::{Button, Size, Variant};
 use crate::big_picture::components::exact;
 use crate::big_picture::nav::{self, Handler, elements::Group, layout as nav_ids};
 use crate::big_picture::pages::library::art::{self, Made};
-use crate::big_picture::pages::library::hero::{HeroState, background_layers, overlay_gradient};
+use crate::big_picture::pages::library::hero::{
+    HeroState, background_layers, overlay_gradient, overlay_gradient_bright,
+};
 use crate::big_picture::theme;
 
 /// The hero's height.
 pub const HERO_HEIGHT: f32 = 750.;
+/// On a handheld the hero leaves room for the first row under it.
+const HANDHELD_HERO_HEIGHT: f32 = 500.;
+
+/// The hero's height for the current layout.
+pub fn height() -> f32 {
+    if crate::big_picture::handheld::enabled() {
+        HANDHELD_HERO_HEIGHT
+    } else {
+        HERO_HEIGHT
+    }
+}
 /// The logo's width.
 const LOGO_W: f32 = 520.;
 const LOGO_H: f32 = 260.;
+
+/// Handhelds: the width of the row of the player's numbers.
+const CARDS_W: f32 = 860.;
 
 pub const ADD_TO_LIBRARY_ID: &str = "home-hero-add-to-library";
 pub const OPEN_GAME_PAGE_ID: &str = "home-hero-open-game-page";
@@ -57,13 +73,17 @@ pub fn render(
     let scale = window.scale_factor();
     let (device_w, device_h) = (
         (width * scale).round() as u32,
-        (HERO_HEIGHT * scale).round() as u32,
+        (height() * scale).round() as u32,
     );
     // the library game's preferred assets over the featured game's
     let assets =
         resolve_preferred_game_assets(props.library_game.map(|g| &*g.0), Some(&props.game.obj));
     let (layers, dominant) = background_layers(state, &assets.hero_src, device_w, device_h, window);
-    let overlay = overlay_gradient(device_h);
+    let overlay = if crate::big_picture::handheld::enabled() {
+        overlay_gradient_bright(device_h)
+    } else {
+        overlay_gradient(device_h)
+    };
     let fill = |image| {
         img(ImageSource::Render(image))
             .absolute()
@@ -77,7 +97,7 @@ pub fn render(
         .relative()
         .flex_none()
         .w_full()
-        .h(px(HERO_HEIGHT))
+        .h(px(height()))
         .overflow_hidden()
         .bg(theme::background())
         .text_color(theme::text())
@@ -96,10 +116,21 @@ fn content(
 ) -> AnyElement {
     let scale = window.scale_factor();
     let game = props.game;
+    // the shorter handheld hero takes a shorter logo
+    let logo_h = if crate::big_picture::handheld::enabled() {
+        110.
+    } else {
+        LOGO_H
+    };
+    let logo_w = if crate::big_picture::handheld::enabled() {
+        420.
+    } else {
+        LOGO_W
+    };
     let logo = (!logo_src.is_empty()).then(|| {
         let (w, h) = (
-            (LOGO_W * scale).round() as u32,
-            (LOGO_H * scale).round() as u32,
+            (logo_w * scale).round() as u32,
+            (logo_h * scale).round() as u32,
         );
         art::picture(
             &format!("bp-hero-logo:{w}x{h}:{logo_src}"),
@@ -119,9 +150,9 @@ fn content(
         .flex()
         .items_start()
         .justify_start()
-        .w(px(LOGO_W))
+        .w(px(logo_w))
         .max_w_full()
-        .h(px(LOGO_H))
+        .h(px(logo_h))
         .flex_none()
         .map(|d| match &logo {
             None => d.child(fallback),
@@ -141,6 +172,14 @@ fn content(
             },
         });
 
+    // handhelds: the player's numbers for the game, the game page's cards
+    // in their smaller kind
+    let cards = props
+        .library_game
+        .filter(|_| crate::big_picture::handheld::enabled())
+        .map(stat_cards)
+        .filter(|cards| !cards.is_empty());
+
     let up = props.up.clone();
     let down = props.down.clone().unwrap_or(FocusOverrideTarget::Block);
     let in_library = props.library_game.is_some();
@@ -153,34 +192,61 @@ fn content(
     } else {
         ADD_TO_LIBRARY_ID
     };
-    let second_overrides = FocusOverrides::new()
-        .with(
-            FocusDirection::Left,
-            nav::get_item_focus_target(OPEN_GAME_PAGE_ID),
-        )
+    // a handheld opens on the game to resume: Launch Game comes first
+    let play_first = in_library && has_executable && crate::big_picture::handheld::enabled();
+    let (leading_id, trailing_id) = if play_first {
+        (second_id, OPEN_GAME_PAGE_ID)
+    } else {
+        (OPEN_GAME_PAGE_ID, second_id)
+    };
+    let trailing_overrides = FocusOverrides::new()
+        .with(FocusDirection::Left, nav::get_item_focus_target(leading_id))
         .with(FocusDirection::Right, FocusOverrideTarget::Block)
         .with(FocusDirection::Up, up.clone())
         .with(FocusDirection::Down, down.clone());
-    let open_overrides = FocusOverrides::new()
+    let leading_overrides = FocusOverrides::new()
         .with(
             FocusDirection::Left,
             nav::get_item_focus_target(nav_ids::sidebar_item_ids::HOME),
         )
-        .with(FocusDirection::Right, nav::get_item_focus_target(second_id))
+        .with(
+            FocusDirection::Right,
+            nav::get_item_focus_target(trailing_id),
+        )
         .with(FocusDirection::Up, up)
         .with(FocusDirection::Down, down);
+    let (open_overrides, second_overrides) = if play_first {
+        (trailing_overrides, leading_overrides)
+    } else {
+        (leading_overrides, trailing_overrides)
+    };
 
     let actions = Group::horizontal(ACTIONS_REGION_ID).scope(|| {
         let mut view = Button::new(OPEN_GAME_PAGE_ID, exact("View Details"))
             .size(Size::Large)
-            .variant(Variant::Primary)
+            .variant(if play_first {
+                Variant::Secondary
+            } else {
+                Variant::Primary
+            })
             .navigation_overrides(open_overrides)
             .on_click(props.on_open.clone());
-        view.color = dominant;
-        view.steal_focus_on_appear = true;
+        if !play_first {
+            view.color = dominant;
+        }
+        view.steal_focus_on_appear = !play_first;
         view.suppress_auto_scroll = true;
+        // the handheld layout, beside Continue: three dots (A's hint says
+        // what they open)
+        let dots = play_first;
+        if dots {
+            view = view.icon("dots-three-bold", 26.);
+            view.label = None;
+        }
         let mut second = if in_library {
-            let (label, icon) = if has_executable {
+            let (label, icon) = if play_first {
+                ("Continue", "play-fill")
+            } else if has_executable {
                 ("Launch Game", "play-fill")
             } else {
                 ("Download Game", "download-simple")
@@ -201,6 +267,15 @@ fn content(
                 .on_click(props.on_add_to_library.clone())
         };
         second.suppress_auto_scroll = true;
+        if play_first {
+            second.color = dominant;
+            second.steal_focus_on_appear = true;
+        }
+        let (leading, trailing) = if play_first {
+            (second, view)
+        } else {
+            (view, second)
+        };
         div()
             .relative()
             .flex()
@@ -208,8 +283,17 @@ fn content(
             .flex_wrap()
             .gap(px(theme::spacing(4.)))
             .child(nav::elements::region_probe(ACTIONS_REGION_ID))
-            .child(view.render(window))
-            .child(second.render(window))
+            .child(leading.render(window))
+            .child(trailing.render(window))
+            .map(|d| {
+                if dots {
+                    crate::big_picture::handheld::hints::verb(
+                        OPEN_GAME_PAGE_ID,
+                        exact("View Details"),
+                    );
+                }
+                d
+            })
             .into_any_element()
     });
 
@@ -220,7 +304,15 @@ fn content(
         .absolute()
         .left_0()
         .right_0()
-        .bottom_0()
+        .map(|d| {
+            // the handheld layout: under the top bar, the picture shows
+            // between the buttons and the first row
+            if crate::big_picture::handheld::enabled() {
+                d.top(px(theme::HEADER_HEIGHT + 48.))
+            } else {
+                d.bottom_0()
+            }
+        })
         .flex()
         .flex_row()
         .items_end()
@@ -233,8 +325,16 @@ fn content(
                 .relative()
                 .flex()
                 .flex_col()
-                .gap(px(theme::spacing(10.)))
-                .max_w(px(560.))
+                .gap(px(if crate::big_picture::handheld::enabled() {
+                    22.
+                } else {
+                    theme::spacing(10.)
+                }))
+                .max_w(px(if crate::big_picture::handheld::enabled() {
+                    CARDS_W
+                } else {
+                    560.
+                }))
                 .min_w_0()
                 .child(logo_box)
                 .when_some(
@@ -251,7 +351,161 @@ fn content(
                         )
                     },
                 )
-                .child(actions),
+                .child(actions)
+                .when_some(cards, |d, cards| {
+                    d.child(
+                        div()
+                            .mt(px(6.))
+                            .flex()
+                            .gap(px(theme::spacing(3.)))
+                            .w(px(CARDS_W))
+                            .children(cards),
+                    )
+                }),
         )
         .into_any_element()
+}
+
+thread_local! {
+    /// HowLongToBeat's main story hours by game id (`None`: asked, not
+    /// answered yet or unknown), asked once a game.
+    static STORY_HOURS: std::cell::RefCell<std::collections::HashMap<String, Option<f64>>> =
+        std::cell::RefCell::new(Default::default());
+}
+
+/// The usual length of the game's story, asked in the background the first
+/// time (the hero redraws when the answer comes).
+fn story_hours(id: &str) -> Option<f64> {
+    if let Some(known) = STORY_HOURS.with(|hours| hours.borrow().get(id).copied()) {
+        return known;
+    }
+    STORY_HOURS.with(|hours| hours.borrow_mut().insert(id.to_string(), None));
+    let Some((shop, object_id)) = id.split_once(':') else {
+        return None;
+    };
+    let (id, path) = (
+        id.to_string(),
+        format!("/games/{shop}/{object_id}/how-long-to-beat"),
+    );
+    let api = crate::app::core().api.clone();
+    crate::ui_thread::spawn(
+        "home-hero-hltb",
+        move || {
+            let hours = api
+                .get(&path, &[], hydra_core::api::Options::public())
+                .ok()
+                .and_then(|list| {
+                    let first = list.as_array()?.first()?.clone();
+                    let duration = first.get("duration")?.as_str()?.to_string();
+                    let mut parts = duration.split(' ');
+                    let word = parts.next()?;
+                    // minutes round to no hours: nothing to compare with
+                    if parts.next() != Some("Hours") {
+                        return None;
+                    }
+                    let digits: String = word.chars().take_while(char::is_ascii_digit).collect();
+                    let hours: f64 = digits.parse().ok()?;
+                    Some(if word.contains('½') { hours + 0.5 } else { hours })
+                });
+            (id, hours)
+        },
+        |(id, hours), cx| {
+            STORY_HOURS.with(|known| known.borrow_mut().insert(id, hours));
+            if let Some(root) = crate::big_picture::root() {
+                root.update(cx, |_, cx| cx.notify());
+            }
+        },
+    );
+    None
+}
+
+/// The player's numbers for a game of their library: their time, the
+/// story's usual length, their achievements, the cloud save.
+fn stat_cards(game: &LibraryGame) -> Vec<AnyElement> {
+    use crate::big_picture::pages::game::hero::{line, stat_card_sized};
+    let mut cards = Vec::new();
+    let played_ms = game.displayed_play_time();
+    let played_hours = played_ms / 3_600_000.;
+    let hours = played_hours.floor();
+    let minutes = ((played_ms / 60_000.) % 60.).floor();
+    let last = game
+        .str("lastTimePlayed")
+        .map(|date| {
+            use hydra_bp_data::helpers::date::{DateInput, format_relative_date};
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as f64)
+                .unwrap_or(0.);
+            let language = crate::app::i18n().language().to_string();
+            let period =
+                format_relative_date(Some(DateInput::Text(date)), Some(&language), None, now_ms);
+            line("game_card_last_session", "Last session: {{n}}", &period)
+        })
+        .unwrap_or_else(|| line("game_card_never_played", "Not played yet", ""));
+    cards.push(stat_card_sized(
+        "clock",
+        line("game_card_your_time", "Your time", ""),
+        format!("{hours:.0} h"),
+        if hours < 100. {
+            format!("{minutes:.0} min")
+        } else {
+            String::new()
+        },
+        None,
+        last,
+        false,
+        true,
+    ));
+    if let Some(story) = story_hours(game.id()).filter(|h| *h > 0.) {
+        let left = (story - played_hours).ceil();
+        cards.push(stat_card_sized(
+            "flag",
+            "HowLongToBeat".into(),
+            format!("{story:.0} h"),
+            line("game_card_story", "the story", ""),
+            Some((played_hours / story) as f32),
+            if left > 0. {
+                line("game_card_left", "About {{n}} h left", &format!("{left:.0}"))
+            } else {
+                line("game_card_past", "You are past the usual time", "")
+            },
+            false,
+            true,
+        ));
+    }
+    if let Some(total) = game.number("achievementCount").filter(|t| *t > 0.) {
+        let unlocked = game.number("unlockedAchievementCount").unwrap_or(0.);
+        let left = (total - unlocked).max(0.);
+        cards.push(stat_card_sized(
+            "trophy",
+            crate::app::tr_or("big_picture.game_card_achievements", "Achievements").to_string(),
+            format!("{unlocked:.0}"),
+            line("game_card_of", "of {{n}}", &format!("{total:.0}")),
+            Some((unlocked / total) as f32),
+            if left > 0. {
+                line("hero_achievements_left", "{{n}} to go", &format!("{left:.0}"))
+            } else {
+                line("hero_achievements_all", "All of them", "")
+            },
+            false,
+            true,
+        ));
+    }
+    // the cloud save, once its state is this game's (the home page asks
+    // for it as it draws the hero)
+    if crate::cloud_save::page::shows_game(game.shop(), game.object_id())
+        && let Some((_, state)) = crate::big_picture::pages::game::cloud_label(game)
+    {
+        cards.push(stat_card_sized(
+            "cloud",
+            line("game_card_cloud", "Cloud save", ""),
+            state.to_string(),
+            String::new(),
+            None,
+            String::new(),
+            true,
+            true,
+        ));
+    }
+    cards
 }

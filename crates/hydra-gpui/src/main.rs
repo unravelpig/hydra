@@ -164,6 +164,10 @@ fn parse_args() -> Args {
             }
             "--hidden" => args.hidden = true,
             "--big-picture" => args.big_picture = true,
+            // handled in main (services::fse_home, hydra_fse)
+            services::fse_home::ARGUMENT | hydra_fse::HELPER_ARGUMENT => {
+                it.next();
+            }
             // the updater's restart (services::app_update::wait_for_previous)
             "--updated-from" => {
                 it.next();
@@ -215,6 +219,13 @@ fn main() {
         services::steam_page_helper::run_if_requested();
         services::hoster_browser::run_if_requested();
     }
+    // the elevated copy that holds Developer Mode on while Hydra registers
+    // as an Xbox mode home app: nothing else of the app starts
+    if let Some(code) =
+        hydra_fse::run_helper_if_requested(&std::env::args().skip(1).collect::<Vec<_>>())
+    {
+        std::process::exit(code);
+    }
     services::mem_stats::tune_allocator();
     services::mem_stats::enable_counting();
     let started = Instant::now();
@@ -222,7 +233,10 @@ fn main() {
     attach_console();
     hydra_launch::remember_startup_environment();
     hydra_launch::remove_appimage_library_path();
-    let args = parse_args();
+    let mut args = parse_args();
+    // Xbox mode opening its home app: Big Picture, whatever the arguments
+    let home_app_launch = hydra_fse::launched_as_home_app();
+    args.big_picture |= home_app_launch;
     frames::init(started, args.frames.clone());
     hydra_store::init_tls();
 
@@ -234,7 +248,19 @@ fn main() {
     };
     // the single-instance lock: a second launch on this data folder hands
     // its arguments (a link, --hidden) to the running app and exits
-    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    let mut raw_args: Vec<String> = std::env::args().skip(1).collect();
+    // `--fse-home register|unregister|status`, with or without Hydra running
+    if let Some(code) = services::fse_home::run_command_if_requested(&raw_args, &user_data) {
+        std::process::exit(code);
+    }
+    // a running Hydra opens Big Picture for the home app launch too
+    if home_app_launch
+        && !raw_args
+            .iter()
+            .any(|arg| arg == hydra_core::big_picture::BIG_PICTURE_ARGUMENT)
+    {
+        raw_args.push(hydra_core::big_picture::BIG_PICTURE_ARGUMENT.into());
+    }
     // started by the updater: the old build lets go of the lock first
     services::app_update::wait_for_previous(&raw_args);
     // restarted after a page panicked: the report, once the crashed run is gone
@@ -590,6 +616,7 @@ fn main() {
                 // before the library's sync, which stops when the account Epic
                 // reads here changes while it runs
                 // the Epic integration (and its startup sync)
+                services::fse_home::init(&epic_data);
                 services::epic::init(&epic_data);
                 services::epic_launch::init();
                 // the library's account sync (upload + merge, the sources)

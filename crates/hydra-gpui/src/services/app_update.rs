@@ -375,6 +375,10 @@ fn recheck_pending() {
 /// The check for updates: the feed, then (when this copy can
 /// install itself) the download and staging.
 pub fn check(_cx: &mut App) {
+    if official_off() {
+        log::info!("Auto-update: official updates are off");
+        return;
+    }
     let config = match Config::from_env() {
         Ok(config) => config,
         Err(e) => {
@@ -404,6 +408,35 @@ pub fn check(_cx: &mut App) {
 /// "Get updates early": prereleases, and stable releases before the
 /// rollout reaches this install.
 pub const EARLY_ACCESS_PREF: &str = "updateEarlyAccess";
+/// "Official updates" off: no checks, and nothing staged is installed.
+/// Unset, it follows the build (`HYDRA_OFFICIAL_UPDATES_OFF=1` at build
+/// time turns them off until the user turns them back on).
+pub const OFFICIAL_UPDATES_OFF_PREF: &str = "officialUpdatesOff";
+
+/// Whether the official updates are off.
+pub fn official_off() -> bool {
+    app::preferences()
+        .get(OFFICIAL_UPDATES_OFF_PREF)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(option_env!("HYDRA_OFFICIAL_UPDATES_OFF") == Some("1"))
+}
+
+/// Turns the official updates off (an update already downloaded is dropped)
+/// or back on (checked right away).
+pub fn set_official_off(off: bool, cx: &mut App) {
+    let mut patch = serde_json::Map::new();
+    patch.insert(OFFICIAL_UPDATES_OFF_PREF.into(), serde_json::Value::Bool(off));
+    crate::services::prefs::update(patch, cx);
+    if off {
+        *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        if let Some(dir) = UPDATER_DIR.get() {
+            hydra_update::stage::clear(dir);
+        }
+        set_phase(Phase::Hidden, cx);
+    } else {
+        check(cx);
+    }
+}
 /// "Send anonymous update reports" off.
 pub const REPORTS_OFF_PREF: &str = "disableUpdateReports";
 
@@ -743,6 +776,9 @@ pub fn on_exit() {
         confirm();
     }
     if hydra_core::test_mode::block("update install on quit") {
+        return;
+    }
+    if official_off() {
         return;
     }
     let current = hydra_core::config::app_version();

@@ -394,7 +394,7 @@ impl Metadata {
 
 /// Loads the filter metadata (blocking, on a worker). Every request
 /// settles on its own; a failed one leaves its list empty and logs.
-pub fn load_metadata() -> Metadata {
+pub fn load_metadata(local_genres: Option<String>) -> Metadata {
     let api = crate::app::api();
     let db = crate::app::db();
     let mut meta = Metadata::default();
@@ -412,6 +412,18 @@ pub fn load_metadata() -> Metadata {
     match main_data::steam_genres(&api, "en") {
         Ok(value) => meta.steam_genres = strings(&value),
         Err(e) => log::warn!("[catalogue] failed to load steam-genres: {e}"),
+    }
+    // the handheld cards name the genre in the user's language (given by
+    // the caller: this runs off the UI thread): the same list in that
+    // language, item for item
+    if let Some(language) = local_genres.filter(|language| language != "en")
+        && let Ok(value) = main_data::steam_genres(&api, &language)
+    {
+        let local = strings(&value);
+        if local.len() == meta.steam_genres.len() {
+            let names = meta.steam_genres.iter().cloned().zip(local).collect();
+            *GENRE_NAMES.lock().unwrap_or_else(|e| e.into_inner()) = names;
+        }
     }
     match main_data::steam_tags(&api, "en") {
         Ok(Value::Object(map)) => {
@@ -574,4 +586,19 @@ pub fn fetch_page(key: &SearchKey, skip: usize) -> Result<(Vec<Edge>, usize), St
     let (edges, count) = main_data::search(&crate::app::api(), &body)?;
     let edges = edges.iter().filter_map(Edge::from_value).collect();
     Ok((edges, count as usize))
+}
+
+/// The genres' names in the user's language by their English name (the
+/// handheld layout; empty until the lists load, and in English).
+static GENRE_NAMES: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// The genre's name in the user's language, the given name when unknown.
+pub fn local_genre(genre: &str) -> String {
+    GENRE_NAMES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(english, _)| english == genre)
+        .map(|(_, local)| local.clone())
+        .unwrap_or_else(|| genre.to_string())
 }

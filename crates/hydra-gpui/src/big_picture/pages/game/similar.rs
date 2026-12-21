@@ -74,6 +74,7 @@ pub fn render(state: &mut SimilarState, props: SimilarProps, window: &mut Window
                 title: game.title.clone().into(),
                 image_url: game.covers.first().cloned(),
                 download_source_count: game.download_sources,
+                badge: None,
                 overrides,
                 on_activate: Handler::new(move |_, cx| {
                     if let Some(root) = crate::big_picture::root() {

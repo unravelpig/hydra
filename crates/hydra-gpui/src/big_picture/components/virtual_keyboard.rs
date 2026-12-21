@@ -228,7 +228,7 @@ struct Metrics {
 
 /// The layout's left edge: the sidebar spacer and its margin.
 fn layout_left() -> f32 {
-    crate::big_picture::layout::sidebar::COLLAPSED_WIDTH + theme::spacing(4.)
+    crate::big_picture::layout::sidebar::spacer()
 }
 
 /// The keyboard's widest, its side gutters, the dock height assumed until
@@ -354,7 +354,10 @@ impl BigPicture {
     /// Opens the keyboard on `field` (in gamepad mode, while the preference
     /// is on).
     fn keyboard_open(&mut self, field: Field, window: &mut Window) {
-        if !Self::keyboard_enabled() || nav::input_mode() != InputMode::Gamepad {
+        // a handheld has no keyboard of its own: a tap on a field opens
+        // this one as well
+        let touch = crate::big_picture::handheld::enabled();
+        if !Self::keyboard_enabled() || (nav::input_mode() != InputMode::Gamepad && !touch) {
             return;
         }
         let now = Instant::now();
@@ -830,7 +833,8 @@ impl BigPicture {
         if self.keyboard.mode_seen != mode {
             let was_gamepad = self.keyboard.mode_seen == InputMode::Gamepad;
             self.keyboard.mode_seen = mode;
-            if was_gamepad && mode == InputMode::Mouse {
+            // (a handheld's taps type on the keyboard: it stays)
+            if was_gamepad && mode == InputMode::Mouse && !crate::big_picture::handheld::enabled() {
                 if input::any_focused(window) {
                     window.focus(&self.root_focus, cx);
                 }

@@ -93,6 +93,10 @@ impl CatalogueCard<'_> {
         let ease_in_out = || css(200, crate::theme::ease_in_out);
         let ease = || css(300, crate::theme::ease);
 
+        // the handheld layout: the game's cover, upright, and two lines
+        if !classics && crate::big_picture::handheld::enabled() {
+            return self.render_handheld(scale);
+        }
         let media = if classics {
             classics_media(self.game, image_w, image_h, scale)
         } else {
@@ -274,6 +278,138 @@ impl CatalogueCard<'_> {
                     crate::theme::mix(theme::text(), theme::primary(), ring),
                 ))
             })
+    }
+}
+
+/// The handheld card's picture radius.
+const HANDHELD_RADIUS: f32 = 14.;
+
+/// The handheld card's cover box: 2:3.
+fn handheld_cover(width: f32) -> (f32, f32) {
+    (width, (width * 1.5).round())
+}
+
+impl CatalogueCard<'_> {
+    fn render_handheld(self, scale: f32) -> gpui::Stateful<gpui::Div> {
+        let id = self.item_id.to_string();
+        let group: SharedString = format!("{id}-card").into();
+        let hover = nav::pointer_events();
+        let part = |name: &str| SharedString::from(format!("{id}-{name}"));
+        let (w, h) = handheld_cover(self.width);
+        let picture = |image: std::sync::Arc<gpui::RenderImage>| {
+            img(ImageSource::Render(image))
+                .absolute()
+                .inset_0()
+                .size_full()
+                .rounded(px(HANDHELD_RADIUS))
+                .object_fit(ObjectFit::Fill)
+                .into_any_element()
+        };
+        // Steam's upright cover; the library picture, cropped, when a game
+        // has none
+        let upright = (self.game.shop == "steam").then(|| {
+            format!(
+                "https://shared.steamstatic.com/store_item_assets/steam/apps/{}/library_600x900.jpg",
+                self.game.object_id
+            )
+        });
+        let wide = || {
+            self.game
+                .library_image_url
+                .as_deref()
+                .and_then(|url| match cover_art(url, w, h, scale) {
+                    art::Art::Ready { image, .. } => Some(picture(image)),
+                    _ => None,
+                })
+        };
+        let media = match upright.as_deref().map(|url| cover_art(url, w, h, scale)) {
+            Some(art::Art::Ready { image, .. }) => Some(picture(image)),
+            Some(art::Art::Loading) => None,
+            _ => wide(),
+        };
+        let genre = self
+            .game
+            .genres
+            .first()
+            .map(|genre| super::data::local_genre(genre))
+            .unwrap_or_default();
+        let sources = {
+            let mut unique: Vec<&String> = Vec::new();
+            for source in &self.game.download_sources {
+                if !unique.contains(&source) {
+                    unique.push(source);
+                }
+            }
+            unique.len() as f64
+        };
+        let sources: String = crate::app::tr_count(
+            "big_picture.download_sources_count",
+            sources,
+            &[("count", sources.into())],
+        )
+        .into();
+        let detail = if self.game.download_sources.is_empty() {
+            genre
+        } else if genre.is_empty() {
+            sources
+        } else {
+            format!("{genre} · {sources}")
+        };
+        div()
+            .id(group.clone())
+            .group(group)
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(theme::spacing(3.)))
+            .w(px(self.width))
+            .child(
+                div()
+                    .id(part("image"))
+                    .relative()
+                    .flex_none()
+                    .w(px(w))
+                    .h(px(h))
+                    .rounded(px(HANDHELD_RADIUS))
+                    .bg(theme::white(0.06))
+                    .when(hover, |d| {
+                        let open = self.on_open.clone();
+                        d.cursor_pointer().on_click(move |_, window, cx| {
+                            (open.0)(window, cx);
+                            window.refresh();
+                        })
+                    })
+                    .children(media)
+                    .when(self.focus_visible, |d| {
+                        d.child(crate::big_picture::components::outline(
+                            3.,
+                            3.,
+                            HANDHELD_RADIUS,
+                            theme::white(1.),
+                        ))
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .w_full()
+                    .overflow_hidden()
+                    .child(
+                        text_row(
+                            self.game.title.clone().into(),
+                            FontWeight::BOLD,
+                            theme::white(if self.lit { 1. } else { 0.92 }),
+                        )
+                        .text_size(px(15.)),
+                    )
+                    .child(text_row(
+                        detail.into(),
+                        FontWeight::NORMAL,
+                        theme::text_secondary(),
+                    )),
+            )
     }
 }
 
@@ -967,6 +1103,29 @@ fn classics_vignette(w: u32, h: u32) -> Option<gpui::Img> {
     })
 }
 pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement {
+    if mode != Mode::Classics && crate::big_picture::handheld::enabled() {
+        let (w, h) = handheld_cover(width);
+        return div()
+            .flex()
+            .flex_col()
+            .gap(px(theme::spacing(3.)))
+            .w(px(width))
+            .child(
+                div()
+                    .w(px(w))
+                    .h(px(h))
+                    .rounded(px(HANDHELD_RADIUS))
+                    .overflow_hidden()
+                    .child(skeleton(2800., window).size_full()),
+            )
+            .child(
+                skeleton(2800., window)
+                    .w(gpui::relative(0.7))
+                    .h(px(18.))
+                    .rounded(px(4.)),
+            )
+            .into_any_element();
+    }
     let image_w = width - 2.;
     let image_h = image_height(width);
     let image = if mode == Mode::Classics {

@@ -333,7 +333,9 @@ impl VerticalGameCard {
             .min_w_0()
             .pb(px(theme::spacing(2.)))
             .px(px(0.))
-            .when(lit, |d| d.px(px(theme::spacing(2.))))
+            .when(lit && !crate::big_picture::handheld::enabled(), |d| {
+                d.px(px(theme::spacing(2.)))
+            })
             .when(hover, |d| {
                 d.group_hover(group.clone(), |s| s.px(px(theme::spacing(2.))))
             })
@@ -361,6 +363,12 @@ impl VerticalGameCard {
             )
             .children(action);
 
+        let handheld = crate::big_picture::handheld::enabled();
+        let cover_radius = if handheld {
+            super::vertical_store_game_card::HANDHELD_RADIUS
+        } else {
+            theme::SPACING_UNIT
+        };
         let lit_card = |s: gpui::StyleRefinement| {
             s.bg(theme::surface())
                 .border_color(theme::secondary_border())
@@ -377,11 +385,11 @@ impl VerticalGameCard {
             .rounded(px(theme::spacing(2.)))
             .border_1()
             .border_color(gpui::transparent_black())
-            .when(lit, |d| {
+            .when(lit && !handheld, |d| {
                 d.bg(theme::surface())
                     .border_color(theme::secondary_border())
             })
-            .when(hover, |d| d.hover(lit_card))
+            .when(hover && !handheld, |d| d.hover(lit_card))
             .transitions(|t| t.bg(ease_in_out()).border_color(ease_in_out()))
             .child(
                 div()
@@ -397,20 +405,33 @@ impl VerticalGameCard {
                             d.h(px(cover_h))
                         }
                     })
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(cover_radius))
                     .overflow_hidden()
                     .bg(theme::surface())
                     .children(cover_media)
-                    .children(sheen)
+                    .children(if handheld { None } else { sheen })
+
                     .when_some(self.cover_overlay, |d, overlay| {
                         d.child(div().absolute().inset_0().child(overlay))
                     }),
             )
+            // the handheld layout: a white ring around the cover
+            .when(handheld && self.focus_visible, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .w(px(cover_w))
+                        .h(px(cover_h))
+                        .child(super::outline(3., 3., cover_radius, white(1.))),
+                )
+            })
             .child(body)
             // `outline-color 0.2s ease-in-out` from `currentColor`
             .child(super::outline_transition(
                 part("outline"),
-                self.focus_visible,
+                self.focus_visible && !handheld,
                 (2., 3., theme::spacing(2.), 0.),
                 theme::text(),
                 theme::primary(),

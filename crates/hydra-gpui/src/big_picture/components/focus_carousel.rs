@@ -65,10 +65,17 @@ pub enum CardVariant {
     Horizontal,
 }
 
+/// The room the handheld row leaves above and under its cards.
+const FOCUS_ROOM: f32 = 16.;
+
 impl CardVariant {
     /// The card's width (the slide's basis).
     pub fn card_width(self) -> f32 {
+        // a handheld's screen is close to the eyes: more cards per row
+        let handheld = crate::big_picture::handheld::enabled();
         match self {
+            CardVariant::Vertical if handheld => 178.,
+            CardVariant::Horizontal if handheld => 262.,
             CardVariant::Vertical => 350.,
             CardVariant::Horizontal => 500.,
         }
@@ -82,6 +89,9 @@ pub struct CarouselItem {
     /// The game's cover (vertical) or landscape picture (horizontal).
     pub image_url: Option<String>,
     pub download_source_count: usize,
+    /// A word over the picture's corner (the handheld layout: "Downloading
+    /// · 62 %").
+    pub badge: Option<SharedString>,
     /// The caller's navigation overrides for this card.
     pub overrides: FocusOverrides,
     /// Runs when the card is activated.
@@ -123,6 +133,9 @@ pub struct CarouselOptions {
     /// (`FocusItem::exact_size`; the profile's 350x603.39 cards, whose slide
     /// has a 1px line box under the item).
     pub item_size: Option<(f32, f32)>,
+    /// The page scrolls itself to the row: its cards don't scroll it into
+    /// view.
+    pub page_scrolls: bool,
 }
 
 /// A drag that moves further than this swallows the click that ends it.
@@ -864,6 +877,7 @@ impl FocusCarousel {
         let items = self.items;
         let custom_card = options.card.clone();
         let item_size = options.item_size;
+        let page_scrolls = options.page_scrolls;
         let slides = Group::horizontal(region_id.clone()).scope(|| {
             let slides: Vec<AnyElement> = items
                 .into_iter()
@@ -909,12 +923,12 @@ impl FocusCarousel {
                         let custom = Some((index, placeholder));
                         return render_slide(
                             item, variant, card_w, overrides, scale, custom, suppress, item_size,
-                            window,
+                            page_scrolls, window,
                         );
                     }
                     render_slide(
                         item, variant, card_w, overrides, scale, custom, suppress, item_size,
-                        window,
+                        page_scrolls, window,
                     )
                 })
                 .collect();
@@ -1015,14 +1029,22 @@ impl FocusCarousel {
                         .flex()
                         .items_center()
                         .justify_between()
-                        .child(
+                        .child(if crate::big_picture::handheld::enabled() {
+                            // the handheld layout: a quiet label
+                            div()
+                                .text_size(px(17.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .line_height(px(22.))
+                                .text_color(theme::white(0.6))
+                                .child(title)
+                        } else {
                             div()
                                 .text_size(px(24.))
                                 .font_weight(FontWeight::BOLD)
                                 .line_height(px(26.4))
                                 .text_color(theme::text())
-                                .child(title),
-                        )
+                                .child(title)
+                        })
                         .child(match options.header_meta.clone() {
                             // the header line (the profile's look)
                             Some(meta) => div()
@@ -1031,6 +1053,8 @@ impl FocusCarousel {
                                 .text_size(px(14.))
                                 .line_height(theme::normal_line_height(14.))
                                 .child(meta),
+                            // the handheld layout: the row moves with the stick
+                            None if crate::big_picture::handheld::enabled() => div(),
                             None => div()
                                 .flex()
                                 .items_center()
@@ -1054,6 +1078,15 @@ impl FocusCarousel {
                             .id(SharedString::from(format!("{}-viewport", self.region_id)))
                             .w_full()
                             .overflow_hidden()
+                            // the handheld layout: room for the focused
+                            // card's picture and its ring, which reach past
+                            // the card
+                            .when(crate::big_picture::handheld::enabled(), |d| {
+                                d.py(px(FOCUS_ROOM))
+                                    .my(px(-FOCUS_ROOM))
+                                    .pl(px(FOCUS_ROOM))
+                                    .ml(px(-FOCUS_ROOM))
+                            })
                             .grayscale_text()
                             // a press on the viewport starts a drag
                             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
@@ -1192,6 +1225,7 @@ fn render_slide(
     )>,
     suppress_click: Rc<std::cell::Cell<bool>>,
     item_size: Option<(f32, f32)>,
+    page_scrolls: bool,
     window: &mut Window,
 ) -> AnyElement {
     let id = item.item_id.clone();
@@ -1218,6 +1252,8 @@ fn render_slide(
             );
             VerticalStoreGameCard::new(format!("{id}-card"), card_w, item.title.clone())
                 .cover(cover)
+                // (a vertical card has no badge: its line under the title)
+                .caption(item.badge.clone())
                 .download_source_count(item.download_source_count)
                 // lit while focused, in any input mode
                 .lit(nav::is_focused(&id))
@@ -1234,6 +1270,7 @@ fn render_slide(
                 window,
             );
             HorizontalStoreGameCard::new(format!("{id}-card"), card_w, item.title.clone())
+                .badge(item.badge.clone())
                 .cover(cover)
                 .download_source_count(item.download_source_count)
                 // lit while focused in gamepad mode
@@ -1266,11 +1303,13 @@ fn render_slide(
         }
         (activate.0)(window, cx);
     });
+    crate::big_picture::handheld::hints::opens(&id);
     let mut wrapper = FocusItem::new(id.clone());
     if let Some((w, h)) = item_size {
         wrapper = wrapper.exact_size(w, h);
     }
     let wrapper = wrapper
+        .suppress_auto_scroll(page_scrolls)
         .navigation_overrides(overrides)
         .actions(actions)
         .on_click(on_click)

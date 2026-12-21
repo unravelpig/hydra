@@ -484,6 +484,18 @@ pub fn fetch_achievements(
     object_id: String,
     tx: Tx,
 ) {
+    // HYDRA_DEV_ACHIEVEMENTS=<file>: a JSON object of achievement lists by
+    // `shop:objectId` (name, displayName, description, unlockTime), in
+    // place of the service's, to look at them without an account (test
+    // data copies only)
+    if let Some(list) = dev_achievements(&shop, &object_id) {
+        let _ = tx.unbounded_send(Msg::Achievements {
+            shop,
+            object_id,
+            list,
+        });
+        return;
+    }
     if !api.is_logged_in() {
         // Signed out: the public lists, merged (the catalogue definitions
         // only).
@@ -516,6 +528,50 @@ pub fn fetch_achievements(
             Err(e) => log::error!(target: "renderer", "achievements: {e}"),
         }
     });
+}
+
+fn dev_achievements(
+    shop: &str,
+    object_id: &str,
+) -> Option<Vec<hydra_core::achievements::Achievement>> {
+    let file = std::env::var("HYDRA_DEV_ACHIEVEMENTS").ok()?;
+    let all: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    let list = all.get(format!("{shop}:{object_id}"))?.as_array()?;
+    let text = |v: &Value, k: &str| {
+        v.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    Some(
+        list.iter()
+            .map(|a| {
+                let unlock_time = a
+                    .get("unlockTime")
+                    .and_then(Value::as_f64)
+                    .filter(|t| *t > 0.)
+                    .map(|t| t as i64);
+                hydra_core::achievements::Achievement {
+                    name: text(a, "name"),
+                    display_name: text(a, "displayName"),
+                    description: text(a, "description"),
+                    icon: text(a, "icon"),
+                    icon_gray: text(a, "icon"),
+                    hidden: false,
+                    unlocked: unlock_time.is_some(),
+                    unlock_time,
+                    hardcore_unlock_time: None,
+                    image_url: None,
+                    global_unlock_percentage: a
+                        .get("globalUnlockPercentage")
+                        .and_then(Value::as_f64),
+                    points: None,
+                    set: None,
+                    canonical_id: None,
+                }
+            })
+            .collect(),
+    )
 }
 
 /// The catalogue definitions and the user's unlocks, both public GETs,

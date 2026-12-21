@@ -1,0 +1,29 @@
+[package]
+name = "hydra-fse"
+description = "Hydra as the home app of Windows' Xbox mode (the gaming full screen experience): registration, removal and detection"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winreg.workspace = true
+# PackageManager (the registration), the shell (the elevated helper) and the
+# API set Xbox mode is read from.
+windows = { version = "=0.62.2", features = [
+    "ApplicationModel",
+    "Foundation",
+    "Foundation_Collections",
+    "Management_Deployment",
+    "Win32_Foundation",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

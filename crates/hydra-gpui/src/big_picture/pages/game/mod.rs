@@ -14,7 +14,7 @@
 //! ProtonDB, similar games, achievements. Reads only.
 
 mod description;
-mod hero;
+pub(in crate::big_picture) mod hero;
 pub(in crate::big_picture) mod local_sidebar;
 mod media;
 pub(crate) mod media_viewer;
@@ -629,6 +629,10 @@ impl GamePage {
         window: &mut Window,
         cx: &mut Context<BigPicture>,
     ) -> AnyElement {
+        crate::big_picture::handheld::top_bar::scrolled(
+            "/game",
+            -f32::from(self.scroll.offset().y),
+        );
         let route = Identity::new(shop, object_id);
         if self.data.as_ref().map(|d| &d.route) != Some(&route) {
             self.load(route.clone(), cx);
@@ -778,6 +782,17 @@ impl GamePage {
                                 down: targets.below_hero(),
                                 sidebar_entry: nav::get_item_focus_target(ids::SIDEBAR_STATS_ID),
                                 cloud: cloud_button(&view),
+                                hltb: data.hltb.as_deref(),
+                                achievements: data.achievements.as_deref(),
+                                achievements_path: data
+                                    .achievements
+                                    .as_deref()
+                                    .filter(|list| !list.is_empty())
+                                    .map(|_| {
+                                        hydra_bp_data::helpers::game::game_achievements_path(
+                                            shop, object_id,
+                                        )
+                                    }),
                                 on_download: open_download_modal(download_props.clone()),
                                 on_open_settings: open_settings_modal(view.game.clone()),
                                 on_toggle_favorite: toggle_favorite_handler(&view, &preferred),
@@ -801,7 +816,7 @@ impl GamePage {
                         );
                         // the main layout: the column, 64px, the 500px sidebar
                         let column_w = (f32::from(window.viewport_size().width)
-                            - 88.
+                            - crate::big_picture::layout::sidebar::spacer()
                             - theme::spacing(16.)
                             - theme::spacing(24.)
                             - 64.
@@ -1116,7 +1131,7 @@ impl GamePage {
                 // pulled up under the header: its top at -header, its height 100% + header
                 div()
                     .absolute()
-                    .top(px(-theme::HEADER_HEIGHT))
+                    .top(px(-crate::big_picture::handheld::header_pull()))
                     .left_0()
                     .right_0()
                     .bottom_0()
@@ -1969,8 +1984,15 @@ fn has_media(shop_details: &Obj) -> bool {
 /// The hero's cloud save button, when the game is eligible for cloud
 /// saves.
 fn cloud_button(view: &GameDetailsView) -> Option<(&'static str, SharedString)> {
+    cloud_label(view.game.as_ref()?)
+}
+
+/// The cloud save's icon and state for a game of the library, once the
+/// cloud save state is this game's (`cloud_save::page::open`).
+pub(in crate::big_picture) fn cloud_label(
+    game: &LibraryGame,
+) -> Option<(&'static str, SharedString)> {
     use hydra_cloud_save::presentation::{Icon, PresentationInput, presentation};
-    let game = view.game.as_ref()?;
     if !hydra_cloud_save::eligibility::is_v2_eligible(
         game.shop(),
         game.str("platform"),

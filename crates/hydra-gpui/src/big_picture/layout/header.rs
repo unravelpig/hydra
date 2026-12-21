@@ -161,6 +161,17 @@ impl BigPicture {
             header.search.focus.downgrade(),
             window,
         );
+        // a tap's own press takes the focus off the field it opened: the
+        // field takes it again once the press is over
+        cx.defer_in(window, |root, window, cx| {
+            if root.header.open && !root.header.search.focus.is_focused(window) {
+                window.focus(&root.header.search.focus, cx);
+                crate::big_picture::components::virtual_keyboard::request_open(
+                    root.header.search.focus.downgrade(),
+                    window,
+                );
+            }
+        });
         cx.notify();
     }
 
@@ -244,6 +255,22 @@ impl BigPicture {
             let query = super::super::router::encode_search(&[("title", &next)]);
             self.navigate(&format!("/catalogue?{query}"), false, cx);
         }
+    }
+
+    /// The store's own search field (handhelds): the header's search opens,
+    /// with the on-screen keyboard.
+    pub(in crate::big_picture) fn store_search_open(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_search(window, cx);
+    }
+
+    /// The store's search cleared.
+    pub(in crate::big_picture) fn store_search_clear(&mut self, cx: &mut Context<Self>) {
+        self.header.search.set_value("", cx);
+        self.set_catalogue_title("", cx);
     }
 
     /// Sets the catalogue's `?title=`, in place of the current entry.
@@ -391,6 +418,9 @@ impl BigPicture {
             &nav::history_top_title().unwrap_or_else(|| "Home".into()),
         );
         let back_visible = nav::is_focus_visible(HEADER_BACK_BUTTON_ID);
+        // the handheld layout: the main pages as tabs in place of the back
+        // button and the title, the profile at the end
+        let handheld = crate::big_picture::handheld::enabled();
         let trigger_visible = nav::is_focus_visible(HEADER_SEARCH_INPUT_ID);
 
         // the header region (a horizontal group) around both focus items, so
@@ -398,6 +428,9 @@ impl BigPicture {
         // on them; declared before the scope, they belonged to the content
         // region and that override fell through to the spatial move)
         Group::horizontal(ids::BIG_PICTURE_HEADER_REGION_ID).scope(|| {
+            let handheld_tabs = handheld.then(|| self.render_handheld_tabs(cx));
+            let handheld_profile = handheld.then(|| self.render_handheld_profile(window, cx));
+            let header = &self.header;
             // the back button
             let go_back = {
                 let this = this.clone();
@@ -473,8 +506,28 @@ impl BigPicture {
                 .primary(open_handler.clone())
                 .navigation_overrides(FocusOverrides::new().with(
                     FocusDirection::Left,
-                    FocusOverrideTarget::item(HEADER_BACK_BUTTON_ID),
+                    FocusOverrideTarget::item(if handheld {
+                        crate::big_picture::handheld::top_bar::TABS[4].id
+                    } else {
+                        HEADER_BACK_BUTTON_ID
+                    }),
                 ));
+            // the handheld layout: the bell comes next
+            if handheld && !open {
+                trigger = trigger.navigation_overrides(
+                    FocusOverrides::new()
+                        .with(
+                            FocusDirection::Left,
+                            FocusOverrideTarget::item(
+                                crate::big_picture::handheld::top_bar::TABS[4].id,
+                            ),
+                        )
+                        .with(
+                            FocusDirection::Right,
+                            FocusOverrideTarget::item(ids::BIG_PICTURE_SIDEBAR_NOTIFICATIONS_ID),
+                        ),
+                );
+            }
             // the open search's trigger takes no clicks
             if !open {
                 trigger = trigger.on_click(open_handler.clone());
@@ -500,7 +553,19 @@ impl BigPicture {
             let input_visible = open || input_t > 0.0;
             let input = {
                 let this = this.clone();
+                let field_focus = header.search.focus.clone();
                 div()
+                    // a handheld: a tap on the open field brings the
+                    // keyboard back (closed with B, the field kept the focus)
+                    .when(handheld && open, |d| {
+                        d.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                            window.focus(&field_focus, cx);
+                            crate::big_picture::components::virtual_keyboard::request_open(
+                                field_focus.downgrade(),
+                                window,
+                            );
+                        })
+                    })
                     .absolute()
                     .left_0()
                     .top_0()
@@ -522,7 +587,11 @@ impl BigPicture {
                             .grayscale_text()
                             .accepts_input(open)
                             .state(header.search.text.downgrade())
-                            .placeholder("Looking for anything in particular?")
+                            .placeholder(if handheld {
+                                crate::app::tr_or("big_picture.search_placeholder", "Search games")
+                            } else {
+                                "Looking for anything in particular?".into()
+                            })
                             .placeholder_color(white(0.5 * input_t * input_t))
                             .selection_color(hsla(rgba8(0x3e, 0x62, 0xc0, input_t)))
                             .caret_color(hsla(crate::big_picture::theme::white(input_t)))
@@ -567,6 +636,12 @@ impl BigPicture {
                 .min_w_0()
                 .items_center()
                 .h(px(56.))
+                .when(handheld, |d| {
+                    d.overflow_hidden()
+                        .rounded(px(28.))
+                        .min_w(px(64.))
+                        .ml(px(theme::spacing(2.)))
+                })
                 .bg(bg)
                 .when(open_t > 0., |d| {
                     d.shadow(vec![
@@ -609,7 +684,11 @@ impl BigPicture {
                     .top_0()
                     .left_0()
                     .right_0()
-                    .h(px(theme::HEADER_HEIGHT))
+                    .h(px(theme::HEADER_HEIGHT + if handheld {
+                        crate::big_picture::handheld::top_bar::TOP_INSET
+                    } else {
+                        0.
+                    }))
                     .bg(linear_gradient(
                         180.,
                         linear_color_stop(from, 0.),
@@ -630,7 +709,53 @@ impl BigPicture {
                 .right_0()
                 .min_h(px(theme::HEADER_HEIGHT))
                 // the top shade
-                .child(gradient(rgba8(14, 14, 14, 0.5), rgba8(14, 14, 14, 0.0)))
+                // (darker in the handheld layout: the tabs stay readable
+                // over a page that scrolls under them)
+                .child(gradient(
+                    rgba8(
+                        10,
+                        10,
+                        10,
+                        if crate::big_picture::handheld::enabled() {
+                            0.94
+                        } else {
+                            0.5
+                        },
+                    ),
+                    rgba8(14, 14, 14, 0.0),
+                ))
+                // a page scrolled under the tabs: a solid backing
+                .when(crate::big_picture::handheld::enabled(), |d| {
+                    let solid = crate::big_picture::handheld::top_bar::solid(self.pathname());
+                    d.when(solid > 0., |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .right_0()
+                                .h(px(theme::HEADER_HEIGHT
+                                    + 8.
+                                    + crate::big_picture::handheld::top_bar::TOP_INSET))
+                                .bg(rgba8(10, 10, 10, 0.96 * solid)),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(theme::HEADER_HEIGHT
+                                    + 8.
+                                    + crate::big_picture::handheld::top_bar::TOP_INSET))
+                                .left_0()
+                                .right_0()
+                                .h(px(28.))
+                                .bg(linear_gradient(
+                                    180.,
+                                    linear_color_stop(rgba8(10, 10, 10, 0.96 * solid), 0.),
+                                    linear_color_stop(rgba8(10, 10, 10, 0.), 1.),
+                                )),
+                        )
+                    })
+                })
                 .child(
                     // the row: the back button and the search
                     div()
@@ -640,11 +765,25 @@ impl BigPicture {
                         .justify_between()
                         .w_full()
                         .px(px(theme::spacing(16.)))
+                        // handhelds: off the screen's top edge
+                        .when(handheld, |d| {
+                            d.pt(px(crate::big_picture::handheld::top_bar::TOP_INSET))
+                        })
                         .child(nav::elements::region_probe(
                             ids::BIG_PICTURE_HEADER_REGION_ID,
                         ))
-                        .child(back)
-                        .child(form),
+                        .map(|d| match handheld_tabs {
+                            Some(tabs) => d.child(tabs),
+                            None => d.child(back),
+                        })
+                        .child(form)
+                        // handhelds: the download, the network, the battery
+                        // and the clock
+                        .children(
+                            crate::big_picture::handheld::enabled()
+                                .then(|| crate::big_picture::handheld::status_bar::render(cx)),
+                        )
+                        .children(handheld_profile),
                 )
                 // a second shade: the background at 33%
                 .child(gradient(rgba8(8, 8, 8, 0.33), rgba8(8, 8, 8, 0.0)))

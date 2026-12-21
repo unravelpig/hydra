@@ -103,11 +103,11 @@ pub fn closest_in_direction<'a>(
     scored.first().map(|(c, _)| *c)
 }
 
-fn item(id: &str) -> FocusOverrideTarget {
+pub(super) fn item(id: &str) -> FocusOverrideTarget {
     FocusOverrideTarget::item(id.to_string())
 }
 
-fn header_region() -> FocusOverrideTarget {
+pub(super) fn header_region() -> FocusOverrideTarget {
     FocusOverrideTarget::Region {
         region_id: hydra_bp_nav::layout::BIG_PICTURE_HEADER_REGION_ID.into(),
         entry_direction: Some(FocusDirection::Down),

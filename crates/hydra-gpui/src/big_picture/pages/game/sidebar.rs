@@ -160,9 +160,12 @@ pub fn render(props: SidebarProps, window: &mut Window) -> AnyElement {
     // LB / RB: the other requirements tab while the section is
     // focused
     if !launchbox && !custom {
+        // (the triggers in the handheld layout, where the bumpers step
+        // the main pages)
+        let (lb, rb) = crate::big_picture::handheld::top_bar::inner_tab_buttons();
         for (key, button, to) in [
-            ("game-requirements-lb", PadButton::LeftBumper, false),
-            ("game-requirements-rb", PadButton::RightBumper, true),
+            ("game-requirements-lb", lb, false),
+            ("game-requirements-rb", rb, true),
         ] {
             let current = props.recommended;
             nav::input::listen(

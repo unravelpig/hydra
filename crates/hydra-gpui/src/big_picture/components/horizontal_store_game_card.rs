@@ -30,7 +30,13 @@ pub struct HorizontalStoreGameCard {
     pub focus_visible: bool,
     /// Clickable: no border, the pointer cursor.
     pub clickable: bool,
+    /// A word over the picture's corner (the handheld layout).
+    pub badge: Option<SharedString>,
 }
+
+/// How far the focused card's picture grows past its place on each side
+/// (the handheld layout); the row leaves this much room around its cards.
+pub const FOCUS_GROW: f32 = 7.;
 
 impl HorizontalStoreGameCard {
     pub fn new(id: impl Into<SharedString>, width: f32, title: impl Into<SharedString>) -> Self {
@@ -43,7 +49,13 @@ impl HorizontalStoreGameCard {
             lit: false,
             focus_visible: false,
             clickable: true,
+            badge: None,
         }
+    }
+
+    pub fn badge(mut self, badge: Option<SharedString>) -> Self {
+        self.badge = badge;
+        self
     }
 
     pub fn cover(mut self, cover: Cover) -> Self {
@@ -111,7 +123,55 @@ impl HorizontalStoreGameCard {
             hover,
             self.title.clone(),
             self.download_source_count,
+            None,
         );
+
+        // the handheld layout: the picture alone, round, with a white ring
+        if crate::big_picture::handheld::enabled() && self.clickable {
+            let grow = if self.focus_visible { -FOCUS_GROW } else { 0. };
+            return div()
+                .id(id.clone())
+                .group(group.clone())
+                .relative()
+                .flex_none()
+                .w(px(self.width))
+                .when(hover, |d| d.cursor_pointer())
+                // the card keeps its place in the row; with the focus its
+                // picture grows a little over its neighbours' gap
+                .child(div().w(px(cover_w)).aspect_ratio(460. / 215.))
+                .child(
+                    div()
+                        .absolute()
+                        .inset(px(grow))
+                        .rounded(px(14.))
+                        .overflow_hidden()
+                        .bg(theme::surface())
+                        .children(super::vertical_store_game_card::cover_media_rounded(
+                            self.cover, 14.,
+                        ))
+                        .children(self.badge.map(|badge| {
+                            div()
+                                .absolute()
+                                .top(px(10.))
+                                .left(px(10.))
+                                .px(px(9.))
+                                .py(px(4.))
+                                .rounded(px(8.))
+                                .bg(black(0.72))
+                                .text_size(px(13.))
+                                .line_height(px(17.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(white(1.))
+                                .whitespace_nowrap()
+                                .child(badge)
+                        })),
+                )
+                .when(self.focus_visible, |d| {
+                    d.child(outline(3., 3. - grow, 16., white(1.)))
+                })
+                .into_any_element();
+        }
+        let _ = (&body, &overlay);
 
         let lit_card = move |s: gpui::StyleRefinement| {
             let s = s.bg(theme::surface());

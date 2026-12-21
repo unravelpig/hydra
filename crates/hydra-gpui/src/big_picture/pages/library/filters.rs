@@ -55,11 +55,21 @@ impl LibraryPage {
             Some(id) => FocusOverrideTarget::item(id.clone()),
             None => FocusOverrideTarget::Block,
         };
-        let up = FocusOverrideTarget::Region {
-            region_id: ids::HERO_ACTIONS_REGION_ID.into(),
-            entry_direction: Some(FocusDirection::Up),
-            initial_focus_id: None,
-            prefer_remembered_focus: None,
+        let up = if crate::big_picture::handheld::enabled() {
+            // no hero in the handheld layout: the top bar
+            FocusOverrideTarget::Region {
+                region_id: nav_ids::BIG_PICTURE_HEADER_REGION_ID.into(),
+                entry_direction: Some(FocusDirection::Down),
+                initial_focus_id: None,
+                prefer_remembered_focus: None,
+            }
+        } else {
+            FocusOverrideTarget::Region {
+                region_id: ids::HERO_ACTIONS_REGION_ID.into(),
+                entry_direction: Some(FocusDirection::Up),
+                initial_focus_id: None,
+                prefer_remembered_focus: None,
+            }
         };
         let overrides = |left: FocusOverrideTarget, right: FocusOverrideTarget| {
             FocusOverrides::new()
@@ -186,7 +196,8 @@ impl LibraryPage {
                 // `@media (max-width: 1440px)`: the toolbar wraps, the
                 // search grows to the selects (no 450px cap) and the view
                 // buttons take a row of their own, right-aligned
-                let narrow = f32::from(window.viewport_size().width) <= 1440.;
+                let viewport_w = f32::from(window.viewport_size().width);
+                let narrow = viewport_w <= 1440. && !single_row(viewport_w);
                 div()
                     .relative()
                     .flex()
@@ -274,9 +285,15 @@ impl LibraryPage {
             .gap(px(theme::spacing(3.)))
             .pt(px(theme::spacing(6.)))
             .pb(px(theme::spacing(4.)))
-            .child(bumper_badge("LB", false))
+            .child(bumper_badge(
+                crate::big_picture::handheld::top_bar::inner_tab_labels().0,
+                false,
+            ))
             .child(div().flex_1().min_w_0().children(row))
-            .child(bumper_badge("RB", false))
+            .child(bumper_badge(
+                crate::big_picture::handheld::top_bar::inner_tab_labels().1,
+                false,
+            ))
             .into_any_element()
     }
 }
@@ -295,3 +312,9 @@ pub(in crate::big_picture) fn text_width(text: &SharedString, window: &mut Windo
 
 #[allow(unused)]
 fn _handler(_: Handler) {}
+
+/// The handheld layout keeps the toolbar on one row (its controls fit a
+/// 1280px screen).
+pub fn single_row(viewport_w: f32) -> bool {
+    crate::big_picture::handheld::enabled() && viewport_w >= 1200.
+}

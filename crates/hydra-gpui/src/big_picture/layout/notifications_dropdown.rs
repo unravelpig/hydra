@@ -865,6 +865,19 @@ impl BigPicture {
         let viewport = window.viewport_size();
         let width = 640f32.min(f32::from(viewport.width) - 48.);
         let max_height = 720f32.min(f32::from(viewport.height) - 48.);
+        // the handheld layout: under the bell, at the header's end
+        let (left, top, max_height) = if crate::big_picture::handheld::enabled() {
+            let top = anchor
+                .map(|b| f32::from(b.bottom()) + 12.)
+                .unwrap_or(theme::HEADER_HEIGHT + 12.);
+            (
+                (f32::from(viewport.width) - width - 64.).max(24.),
+                top,
+                max_height.min(f32::from(viewport.height) - top - 72.),
+            )
+        } else {
+            (left, top, max_height)
+        };
         let initial = merged.first().map(|n| n.item_focus_id());
         let close = {
             let this = this.clone();
@@ -1164,7 +1177,10 @@ impl BigPicture {
                                     .text_size(px(18.))
                                     .line_height(theme::normal_line_height(18.))
                                     .text_center()
-                                    .child("No notifications"),
+                                    .child(crate::app::tr_or(
+                                        "big_picture.notifications_empty",
+                                        "No notifications",
+                                    )),
                             )
                         } else {
                             d.children(items)
@@ -1192,7 +1208,11 @@ impl BigPicture {
                                 .font_weight(FontWeight::MEDIUM)
                                 // a 20px shadow of the background colour
                                 .text_shadow(crate::big_picture::components::modal::title_shadow())
-                                .child("Notifications")
+                                .whitespace_nowrap()
+                                .child(crate::app::tr_or(
+                                    "big_picture.hint_notifications",
+                                    "Notifications",
+                                ))
                                 .when(unread > 0, |d| {
                                     d.child(
                                         div()

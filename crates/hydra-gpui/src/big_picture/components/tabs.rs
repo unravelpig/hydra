@@ -291,10 +291,9 @@ impl Tabs {
                         .as_deref()
                         .is_some_and(nav::focus_within_region));
             if can_handle {
-                for (button, step) in [
-                    (PadButton::LeftBumper, -1isize),
-                    (PadButton::RightBumper, 1),
-                ] {
+                let (previous, following) =
+                    crate::big_picture::handheld::top_bar::inner_tab_buttons();
+                for (button, step) in [(previous, -1isize), (following, 1)] {
                     let Some(current) = selected else { break };
                     let mut next = current as isize + step;
                     while next >= 0

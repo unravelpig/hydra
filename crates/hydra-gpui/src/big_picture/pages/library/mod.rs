@@ -234,7 +234,10 @@ impl LibraryPage {
                 settings_explorer_access,
                 "sidebar-modal-library-game-settings",
             ),
-            origin: Rc::new(std::cell::Cell::new(point(px(88.), px(0.)))),
+            origin: Rc::new(std::cell::Cell::new(point(
+                px(crate::big_picture::layout::sidebar::spacer()),
+                px(0.),
+            ))),
         }
     }
 
@@ -503,9 +506,10 @@ impl LibraryPage {
 
         let empty = self.data.grouped.is_empty() && self.data.last_played.is_empty();
         let viewport = window.viewport_size();
-        let page_w = f32::from(viewport.width) - 88.;
+        let page_w = f32::from(viewport.width) - crate::big_picture::layout::sidebar::spacer();
         let page_h = f32::from(viewport.height);
         let scroll_y = -f32::from(self.scroll.offset().y);
+        crate::big_picture::handheld::top_bar::scrolled("/library", scroll_y);
         let origin = self.origin.clone();
         let probe = canvas(
             move |bounds: Bounds<Pixels>, _, _| origin.set(bounds.origin),
@@ -555,7 +559,9 @@ impl LibraryPage {
                     .map(|d| d.as_millis() as f64)
                     .unwrap_or(0.);
                 Group::vertical(ids::PAGE_REGION_ID).scope(|| {
-                    let hero = {
+                    let hero = if crate::big_picture::handheld::enabled() {
+                        div().flex_none().h(px(hero::height())).into_any_element()
+                    } else {
                         let game = featured.clone();
                         let primary = match &game {
                             Some(game) => {
@@ -669,7 +675,7 @@ impl LibraryPage {
             .child(
                 div()
                     .absolute()
-                    .top(px(-theme::HEADER_HEIGHT))
+                    .top(px(-crate::big_picture::handheld::header_pull()))
                     .left_0()
                     .right_0()
                     .bottom_0()
@@ -706,7 +712,7 @@ impl LibraryPage {
         viewport_h: f32,
         window: &mut Window,
     ) -> AnyElement {
-        let viewport_w = page_w + 88.;
+        let viewport_w = page_w + crate::big_picture::layout::sidebar::spacer();
         let list = self.shown_view == ViewMode::List;
         // the list: 24px, 2 columns 16px apart; 3 columns from 1281px, 4 from
         // 2240px, 64px and 32px apart
@@ -716,7 +722,13 @@ impl LibraryPage {
             GRID_PADDING
         };
         let grid_w = page_w - 2. * padding;
-        let row_gap = if list { 32. } else { ROW_GAP };
+        let row_gap = if list {
+            32.
+        } else if crate::big_picture::handheld::enabled() {
+            20.
+        } else {
+            ROW_GAP
+        };
         let (region, item_id): (&str, fn(&str) -> String) = if list {
             (ids::FOCUS_LIST_REGION_ID, ids::list_item_id)
         } else {
@@ -736,7 +748,12 @@ impl LibraryPage {
         } else if viewport_w >= 1920. {
             (5, 32.)
         } else if viewport_w >= 1280. {
-            (4, 32.)
+            // a handheld's screen is close to the eyes: one more per row
+            if crate::big_picture::handheld::enabled() {
+                (6, 18.)
+            } else {
+                (4, 32.)
+            }
         } else {
             let gap = if viewport_w <= 720. { 16. } else { 24. };
             (
@@ -755,12 +772,12 @@ impl LibraryPage {
         let grid_h = rows as f32 * pitch - row_gap;
         // the grid's top in the page (hero, gap, filters, gap)
         // (the toolbar's second row up to 1440px wide: 16px gap + 44px)
-        let filters_h = if viewport_w <= 1440. {
+        let filters_h = if viewport_w <= 1440. && !filters::single_row(viewport_w) {
             FILTERS_HEIGHT + 60.
         } else {
             FILTERS_HEIGHT
         };
-        let grid_top = hero::HERO_HEIGHT + SECTION_GAP + filters_h + SECTION_GAP;
+        let grid_top = hero::height() + SECTION_GAP + filters_h + SECTION_GAP;
         let first_visible = ((scroll_y - grid_top) / pitch).floor().max(0.) as usize;
         let last_visible = (((scroll_y + viewport_h - grid_top) / pitch).floor().max(0.) as usize)
             .min(rows.saturating_sub(1));
@@ -828,6 +845,7 @@ impl LibraryPage {
                         img_dest: true,
                         ..geom
                     };
+                    crate::big_picture::handheld::hints::opens(&item_id(row.game.id()));
                     let card = self.vertical_card(row, geom, overrides_for(index), window);
                     built.push(
                         div()

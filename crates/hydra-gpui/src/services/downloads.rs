@@ -105,6 +105,14 @@ pub fn init(cx: &mut App) {
     if let Ok(spec) = std::env::var("HYDRA_DEV_PS4_PKG_DOWNLOAD") {
         dev_ps4_pkg_download(&spec);
     }
+    // HYDRA_DEV_LIVE_DOWNLOAD=<shop:objectId>: that download shown as
+    // running (a progress packet every second, nothing is downloaded), to
+    // look at the live numbers without a transfer (test data copies only)
+    if let Ok(id) = std::env::var("HYDRA_DEV_LIVE_DOWNLOAD")
+        && crate::services::torrent::dry_run()
+    {
+        dev_live_download(id, 0);
+    }
     // HYDRA_DEV_DOWNLOAD_ACTION=<cancel|extract>:<shop:objectId>: that
     // Downloads page action, 5 s after startup (test data copies only)
     if let Ok(value) = std::env::var("HYDRA_DEV_DOWNLOAD_ACTION")
@@ -123,6 +131,58 @@ pub fn init(cx: &mut App) {
             },
         );
     }
+}
+
+/// HYDRA_DEV_LIVE_DOWNLOAD: one packet for the download's record, kept
+/// `active`, then the next one a second later.
+fn dev_live_download(id: String, tick: u64) {
+    ui_thread::spawn(
+        "dev-live-download",
+        move || {
+            std::thread::sleep(std::time::Duration::from_secs(if tick == 0 { 3 } else { 1 }));
+            (id, tick)
+        },
+        |(id, tick), cx| {
+            let db = app::db();
+            let Some(mut download) = layout::get(&db, &id) else {
+                return;
+            };
+            let number = |d: &layout::Download, key: &str| d.get(key).and_then(Value::as_f64);
+            let size = number(&download, "fileSize").unwrap_or(0.);
+            let speed = 38.2e6 + 1.6e6 * ((tick as f64) * 0.9).sin();
+            let bytes = (number(&download, "bytesDownloaded").unwrap_or(0.) + speed).min(size);
+            let progress = if size > 0. { bytes / size } else { 0. };
+            let stale = layout::status(&download) != "active";
+            download.insert("status".into(), "active".into());
+            download.insert("bytesDownloaded".into(), bytes.into());
+            download.insert("progress".into(), progress.into());
+            let _ = db.put_in(hydra_db::keys::DOWNLOADS, &id, &download);
+            if stale {
+                on_event(Event::Updated, cx);
+            }
+            on_event(
+                Event::Progress(Some(hydra_downloads::manager::Progress {
+                    download_speed: speed,
+                    time_remaining: (size - bytes) / speed * 1000.,
+                    num_peers: 41,
+                    num_seeds: 128,
+                    is_downloading_metadata: false,
+                    is_checking_files: false,
+                    is_reconnecting: false,
+                    is_recovering: false,
+                    recovery_progress: 0.,
+                    progress,
+                    game_id: id.clone(),
+                    download,
+                    game: None,
+                })),
+                cx,
+            );
+            if progress < 1. {
+                dev_live_download(id, tick + 1);
+            }
+        },
+    );
 }
 
 /// HYDRA_DEV_PS4_PKG_DOWNLOAD: stage a completed download record and

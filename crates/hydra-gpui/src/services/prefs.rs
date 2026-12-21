@@ -238,6 +238,7 @@ fn pin_wine_prefixes(db: &hydra_db::Db, old: &Map<String, Value>) {
 /// `HYDRA_DEV_PREFS=<JSON object>`: merged into userPreferences at startup
 /// (test data copies only), e.g. `{"classicsUseHeroLayout":true}`.
 pub fn dev_seed() {
+    dev_seed_games();
     let Some(patch) = std::env::var("HYDRA_DEV_PREFS")
         .ok()
         .and_then(|v| serde_json::from_str::<Map<String, Value>>(&v).ok())
@@ -247,4 +248,32 @@ pub fn dev_seed() {
     let mut prefs = get();
     prefs.extend(patch);
     let _ = app::db().put(keys::USER_PREFERENCES, &prefs);
+}
+
+/// `HYDRA_DEV_GAMES=<file>`: a JSON array of library records written to the
+/// games at startup (test data copies only), to look at a library without
+/// an account.
+fn dev_seed_games() {
+    let Some(games) = std::env::var("HYDRA_DEV_GAMES")
+        .ok()
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|bytes| serde_json::from_slice::<Vec<Map<String, Value>>>(&bytes).ok())
+    else {
+        return;
+    };
+    for mut game in games {
+        // a game's `download` is a record of its own
+        let download = game.remove("download");
+        let (Some(shop), Some(object_id)) = (
+            game.get("shop").and_then(Value::as_str),
+            game.get("objectId").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        let key = hydra_core::library_actions::game_key(shop, object_id);
+        let _ = app::db().put_in(keys::GAMES, &key, &game);
+        if let Some(download) = download {
+            let _ = app::db().put_in(keys::DOWNLOADS, &key, &download);
+        }
+    }
 }

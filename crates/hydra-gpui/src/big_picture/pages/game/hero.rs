@@ -24,6 +24,15 @@ use crate::big_picture::theme;
 /// The hero's height.
 pub const HERO_HEIGHT: f32 = 620.;
 
+/// The hero's height: the whole first screen in the handheld layout.
+pub fn height(window: &Window) -> f32 {
+    if crate::big_picture::handheld::enabled() {
+        f32::from(window.viewport_size().height).max(HERO_HEIGHT)
+    } else {
+        HERO_HEIGHT
+    }
+}
+
 pub struct HeroProps<'a> {
     pub shop_details: &'a Obj,
     /// The game as the hero presents it.
@@ -38,6 +47,12 @@ pub struct HeroProps<'a> {
     pub sidebar_entry: FocusOverrideTarget,
     /// The cloud save button's icon and label, when it shows.
     pub cloud: Option<(&'static str, gpui::SharedString)>,
+    /// HowLongToBeat's times and the achievements (the handheld layout's
+    /// cards along the bottom of the hero).
+    pub hltb: Option<&'a [crate::game::data::Hltb]>,
+    pub achievements: Option<&'a [hydra_core::achievements::Achievement]>,
+    /// The game's achievements page, when it has achievements.
+    pub achievements_path: Option<String>,
     /// Opens the download modal.
     pub on_download: Handler,
     /// Opens the game settings modal.
@@ -57,10 +72,13 @@ pub struct HeroProps<'a> {
 pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> AnyElement {
     let scale = window.scale_factor();
     // the hero spans the page (the window less the sidebar)
-    let width = (f32::from(window.viewport_size().width) - 88.).max(1.);
+    let width = (f32::from(window.viewport_size().width)
+        - crate::big_picture::layout::sidebar::spacer())
+    .max(1.);
+    let hero_h = height(window);
     let (device_w, device_h) = (
         (width * scale).round() as u32,
-        (HERO_HEIGHT * scale).round() as u32,
+        (hero_h * scale).round() as u32,
     );
     let assets_obj = props
         .shop_details
@@ -103,7 +121,7 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
         .relative()
         .flex_none()
         .w_full()
-        .h(px(HERO_HEIGHT))
+        .h(px(hero_h))
         .overflow_hidden()
         .children(shell_bg.image().map(fill))
         .child(nav::elements::region_probe(ids::HERO_ACTIONS_REGION_ID))
@@ -163,6 +181,9 @@ fn overlay_content(
         .map(hydra_bp_data::helpers::strings::inline_html_text)
         .unwrap_or_default();
 
+    if crate::big_picture::handheld::enabled() {
+        return handheld_content(props, head, description, dominant, window);
+    }
     // the overlay content is its own layer (over the animated hero
     // picture): its text is grayscale but on the opaque primary button
     div()
@@ -189,6 +210,333 @@ fn overlay_content(
         )
         .child(actions(props, dominant, window))
         .into_any_element()
+}
+
+/// The handheld layout's overlay: the logo, what the game is, the actions,
+/// and the player's own numbers along the bottom.
+fn handheld_content(
+    props: &HeroProps,
+    head: AnyElement,
+    description: String,
+    dominant: Option<Rgba>,
+    window: &mut Window,
+) -> AnyElement {
+    let details = props.shop_details;
+    let first = |key: &str| {
+        details
+            .get(key)
+            .and_then(serde_json::Value::as_array)
+            .and_then(|list| list.first())
+            .and_then(|v| {
+                v.as_str()
+                    .or_else(|| v.get("description").and_then(serde_json::Value::as_str))
+            })
+            .map(str::to_string)
+    };
+    // the release year: the last four digits of the date
+    let year = details
+        .get("release_date")
+        .and_then(|d| d.get("date"))
+        .and_then(serde_json::Value::as_str)
+        .and_then(|date| {
+            let digits: Vec<&str> = date
+                .split(|c: char| !c.is_ascii_digit())
+                .filter(|part| part.len() == 4)
+                .collect();
+            digits.last().map(|year| year.to_string())
+        });
+    let facts: Vec<String> = [first("genres"), first("developers"), year]
+        .into_iter()
+        .flatten()
+        .filter(|fact| !fact.is_empty())
+        .collect();
+    let cards = stat_cards(props);
+    div()
+        .compositing_layer()
+        .absolute()
+        .inset_0()
+        .flex()
+        .flex_col()
+        .items_start()
+        .justify_between()
+        .pt(px(theme::HEADER_HEIGHT + theme::spacing(14.)))
+        .px(px(theme::spacing(16.)))
+        .pb(px(crate::big_picture::handheld::hints::HEIGHT + theme::spacing(6.)))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(theme::spacing(5.)))
+                .child(head)
+                .when(!facts.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .text_size(px(17.))
+                            .line_height(theme::normal_line_height(17.))
+                            .text_color(crate::theme::white(0.72))
+                            .child(facts.join("  ·  ")),
+                    )
+                })
+                .when(!description.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .max_w(px(620.))
+                            .max_h(px(78.))
+                            .overflow_hidden()
+                            .text_size(px(18.))
+                            .line_height(px(26.))
+                            .text_color(crate::theme::white(0.86))
+                            .child(description),
+                    )
+                })
+                .child(div().pt(px(theme::spacing(2.))).child(actions(props, dominant, window))),
+        )
+        .when(!cards.is_empty(), |d| {
+            d.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_stretch()
+                    .gap(px(theme::spacing(4.)))
+                    .w_full()
+                    .children(cards),
+            )
+        })
+        .into_any_element()
+}
+
+/// A translated line with `{{n}}` replaced.
+pub(in crate::big_picture) fn line(key: &str, default: &str, value: &str) -> String {
+    crate::app::tr_or(&format!("big_picture.{key}"), default).replace("{{n}}", value)
+}
+
+/// The leading number of a HowLongToBeat duration ("27½ Hours").
+fn hltb_hours(duration: &str) -> Option<f64> {
+    let word = duration.split(' ').next()?;
+    let digits: String = word.chars().take_while(char::is_ascii_digit).collect();
+    let hours: f64 = digits.parse().ok()?;
+    Some(if word.contains('½') { hours + 0.5 } else { hours })
+}
+
+/// One card of the hero's bottom row.
+fn stat_card(
+    icon_name: &'static str,
+    label: String,
+    value: String,
+    unit: String,
+    progress: Option<f32>,
+    note: String,
+    accent: bool,
+) -> AnyElement {
+    stat_card_sized(icon_name, label, value, unit, progress, note, accent, false)
+}
+
+/// [`stat_card`], or its smaller kind (`compact`: the home page's hero).
+#[allow(clippy::too_many_arguments)]
+pub(in crate::big_picture) fn stat_card_sized(
+    icon_name: &'static str,
+    label: String,
+    value: String,
+    unit: String,
+    progress: Option<f32>,
+    note: String,
+    accent: bool,
+    compact: bool,
+) -> AnyElement {
+    use crate::big_picture::components::icon;
+    let k = if compact { 0.72 } else { 1. };
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .gap(px(theme::spacing(2.5) * k))
+        .p(px(20. * k))
+        .rounded(px(18. * k))
+        .bg(crate::theme::rgba8(16, 17, 20, 0.86))
+        .border_1()
+        .border_color(crate::theme::white(0.08))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(theme::spacing(2.)))
+                .text_size(px(if compact { 13. } else { 15. }))
+                .line_height(theme::normal_line_height(if compact { 13. } else { 15. }))
+                .text_color(crate::theme::white(0.7))
+                .child(icon(icon_name, 18. * k, crate::theme::white(0.7)))
+                .child(label),
+        )
+        .child(
+            div()
+                .flex()
+                .items_end()
+                .gap(px(theme::spacing(2.)))
+                .child(
+                    div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_size(px(
+                            if value.chars().count() > 12 { 22. } else { 30. } * k,
+                        ))
+                        .line_height(px(34. * k))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(if accent {
+                            crate::big_picture::handheld::accent()
+                        } else {
+                            crate::theme::white(1.)
+                        })
+                        .child(value),
+                )
+                .when(!unit.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .pb(px(3. * k))
+                            .text_size(px(if compact { 13. } else { 16. }))
+                            .line_height(theme::normal_line_height(if compact { 13. } else { 16. }))
+                            .text_color(crate::theme::white(0.7))
+                            .child(unit),
+                    )
+                }),
+        )
+        .when_some(progress, |d, progress| {
+            d.child(
+                div()
+                    .relative()
+                    .w_full()
+                    .h(px(if compact { 3. } else { 4. }))
+                    .rounded_full()
+                    .bg(crate::theme::white(0.14))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .h_full()
+                            .w(gpui::relative(progress.clamp(0., 1.)))
+                            .rounded_full()
+                            .bg(crate::big_picture::handheld::accent()),
+                    ),
+            )
+        })
+        .when(!note.is_empty(), |d| {
+            d.child(
+                div()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(if compact { 12. } else { 14. }))
+                    .line_height(theme::normal_line_height(if compact { 12. } else { 14. }))
+                    .text_color(crate::theme::white(0.62))
+                    .child(note),
+            )
+        })
+        .into_any_element()
+}
+
+/// The player's numbers for this game: their time, HowLongToBeat's, their
+/// achievements, their cloud save.
+fn stat_cards(props: &HeroProps) -> Vec<AnyElement> {
+    let game = props.game.or(props.operational);
+    let played_ms = game.map(|g| g.displayed_play_time()).unwrap_or(0.);
+    let played_hours = played_ms / 3_600_000.;
+    let mut cards = Vec::new();
+    if let Some(game) = game {
+        let hours = played_hours.floor();
+        let minutes = ((played_ms / 60_000.) % 60.).floor();
+        let last = game
+            .str("lastTimePlayed")
+            .map(|date| {
+                use hydra_bp_data::helpers::date::{DateInput, format_relative_date};
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as f64)
+                    .unwrap_or(0.);
+                let language = crate::app::i18n().language().to_string();
+                let period = format_relative_date(
+                    Some(DateInput::Text(date)),
+                    Some(&language),
+                    None,
+                    now_ms,
+                );
+                line("game_card_last_session", "Last session: {{n}}", &period)
+            })
+            .unwrap_or_else(|| line("game_card_never_played", "Not played yet", ""));
+        cards.push(stat_card(
+            "clock",
+            line("game_card_your_time", "Your time", ""),
+            format!("{hours:.0} h"),
+            if hours < 100. {
+                format!("{minutes:.0} min")
+            } else {
+                String::new()
+            },
+            None,
+            last,
+            false,
+        ));
+    }
+    // the main story's time, and what is left of it
+    if let Some(story) = props.hltb.and_then(|list| list.first())
+        && let Some(hours) = hltb_hours(&story.duration)
+    {
+        let left = (hours - played_hours).ceil();
+        let note = if game.is_none() {
+            String::new()
+        } else if left > 0. {
+            line("game_card_left", "About {{n}} h left", &format!("{left:.0}"))
+        } else {
+            line("game_card_past", "You are past the usual time", "")
+        };
+        cards.push(stat_card(
+            "flag",
+            "HowLongToBeat".into(),
+            format!("{} h", story.duration.split(' ').next().unwrap_or_default()),
+            line("game_card_story", "the story", ""),
+            game.map(|_| (played_hours / hours) as f32),
+            note,
+            false,
+        ));
+    }
+    if let Some(list) = props.achievements.filter(|list| !list.is_empty()) {
+        let unlocked = list.iter().filter(|a| a.unlocked).count();
+        let latest = list
+            .iter()
+            .filter(|a| a.unlocked)
+            .max_by_key(|a| a.unlock_time.unwrap_or(0))
+            .map(|a| {
+                line(
+                    "game_card_latest",
+                    "Latest: {{n}}",
+                    &format!("«{}»", a.display_name),
+                )
+            })
+            .unwrap_or_else(|| line("game_card_none_yet", "None yet", ""));
+        cards.push(stat_card(
+            "trophy",
+            crate::app::tr_or("big_picture.game_card_achievements", "Achievements").to_string(),
+            unlocked.to_string(),
+            line("game_card_of", "of {{n}}", &list.len().to_string()),
+            Some(unlocked as f32 / list.len() as f32),
+            latest,
+            false,
+        ));
+    }
+    if let Some((_, state)) = &props.cloud {
+        cards.push(stat_card(
+            "cloud",
+            line("game_card_cloud", "Cloud save", ""),
+            state.to_string(),
+            String::new(),
+            None,
+            String::new(),
+            true,
+        ));
+    }
+    cards
 }
 
 /// The label, icon, action and disabled state for a library game that
@@ -258,7 +606,12 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
     let item = FocusOverrideTarget::item;
     let home = nav::get_item_focus_target(nav_ids::sidebar_item_ids::HOME);
 
+    let handheld = crate::big_picture::handheld::enabled();
     let overrides = |left: FocusOverrideTarget, right: FocusOverrideTarget| {
+        // the handheld row has its own buttons: the row's own order leads
+        if handheld {
+            return FocusOverrides::new().with(FocusDirection::Down, down.clone());
+        }
         FocusOverrides::new()
             .with(FocusDirection::Left, left)
             .with(FocusDirection::Right, right)
@@ -290,6 +643,19 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
 
     let options_button = |show: bool| {
         show.then(|| {
+            // the handheld layout: X opens the options from anywhere on
+            // the hero
+            if handheld {
+                nav::input::listen(
+                    "game-hero-x",
+                    nav::input::Listen::Button(nav::input::PadButton::X),
+                    props.on_open_settings.clone(),
+                );
+                crate::big_picture::handheld::hints::page_x(crate::app::tr_or(
+                    "big_picture.hint_options",
+                    "Options",
+                ));
+            }
             Button::new(
                 ids::HERO_OPEN_SETTINGS_ID,
                 crate::app::tr("game_details.options"),
@@ -333,11 +699,16 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
             options_button(show_favorite),
         )
     } else if game.and_then(|g| g.str("executablePath")).is_some() || is_playable_classics {
-        let mut launch = Button::new(ids::HERO_PRIMARY_ACTION_ID, exact("Launch Game"))
+        let label = if handheld {
+            crate::app::tr_or("big_picture.handheld_play", "Play")
+        } else {
+            exact("Launch Game")
+        };
+        let mut launch = Button::new(ids::HERO_PRIMARY_ACTION_ID, label)
             .icon("play-fill", 24.)
             .on_click(play_handler)
             .navigation_overrides(primary_overrides.clone());
-        launch.icon_right = true;
+        launch.icon_right = !handheld;
         launch.color = dominant;
         (Some(launch), None, options_button(show_favorite))
     } else if game.is_some() {
@@ -421,7 +792,72 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
         heart
     });
 
-    let has_divider = primary.is_some() && settings.is_some();
+    let has_divider = primary.is_some() && settings.is_some() && !handheld;
+    // the handheld row: tall buttons, the achievements a press away, the
+    // cloud save as an icon (its state is on its card below)
+    let big = |button: Button| {
+        if handheld {
+            button.size(Size::Large)
+        } else {
+            button
+        }
+    };
+    let (primary, download_options, settings) =
+        (primary.map(big), download_options.map(big), settings.map(big));
+    let cloud = cloud.map(|mut button| {
+        if handheld {
+            button.label = None;
+        }
+        big(button)
+    });
+    let favorite = favorite.map(big);
+    let achievements = props
+        .achievements_path
+        .clone()
+        .filter(|_| handheld)
+        .map(|path| {
+            Button::new(
+                "game-hero-achievements",
+                crate::app::tr_or("big_picture.game_card_achievements", "Achievements"),
+            )
+            .variant(Variant::Secondary)
+            .size(Size::Large)
+            .icon("trophy", 24.)
+            .on_click(Handler::new(move |_, cx| {
+                crate::big_picture::navigate(&path, cx);
+            }))
+            .navigation_overrides(
+                FocusOverrides::new().with(FocusDirection::Down, down.clone()),
+            )
+        });
+    // the handheld row: each button names its neighbours, in the row's
+    // order (the spatial search lost its way between the icon buttons)
+    let (mut primary, mut download_options, mut achievements, mut settings, mut cloud, mut favorite) =
+        (primary, download_options, achievements, settings, cloud, favorite);
+    if handheld {
+        let mut row: Vec<&mut Button> = [
+            primary.as_mut(),
+            download_options.as_mut(),
+            achievements.as_mut(),
+            settings.as_mut(),
+            cloud.as_mut(),
+            favorite.as_mut(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let ids: Vec<String> = row.iter().map(|b| b.focus_id.clone()).collect();
+        for (i, button) in row.iter_mut().enumerate() {
+            let mut overrides = FocusOverrides::new().with(FocusDirection::Down, down.clone());
+            if i > 0 {
+                overrides = overrides.with(FocusDirection::Left, item(&ids[i - 1]));
+            }
+            if let Some(next) = ids.get(i + 1) {
+                overrides = overrides.with(FocusDirection::Right, item(next));
+            }
+            button.navigation_overrides = Some(overrides);
+        }
+    }
     Group::horizontal(ids::HERO_ACTIONS_REGION_ID).scope(|| {
         div()
             .relative()
@@ -430,6 +866,7 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
             .gap(px(16.))
             .children(primary.map(|b| b.render(window)))
             .children(download_options.map(|b| b.render(window)))
+            .children(achievements.map(|b| div().grayscale_text().child(b.render(window))))
             .when(has_divider, |d| d.child(vertical_divider()))
             // the translucent buttons' labels are grayscale (no opaque box under
             // them in their layer), the primary's LCD
