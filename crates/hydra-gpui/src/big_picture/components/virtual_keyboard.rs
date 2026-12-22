@@ -357,9 +357,25 @@ impl BigPicture {
         // a handheld has no keyboard of its own: a tap on a field opens
         // this one as well
         let touch = crate::big_picture::handheld::enabled();
-        if !Self::keyboard_enabled() || (nav::input_mode() != InputMode::Gamepad && !touch) {
+        let mode = nav::input_mode();
+        let enabled = Self::keyboard_enabled();
+        if touch {
+            log::info!("keyboard: for a field ({mode:?}, Hydra's own enabled: {enabled})");
+        }
+        // a tap: the system's own keyboard, where there is one (the
+        // preference is about Hydra's)
+        if touch && self.touch_keyboard_open(&field, window) {
+            self.keyboard.suppressed = None;
             return;
         }
+        if !enabled || (mode != InputMode::Gamepad && !touch) {
+            return;
+        }
+        self.keyboard_open_own(field, window);
+    }
+
+    /// Opens Hydra's keyboard on `field`.
+    pub(in crate::big_picture) fn keyboard_open_own(&mut self, field: Field, window: &mut Window) {
         let now = Instant::now();
         let kb = &mut self.keyboard;
         kb.suppressed = None;
@@ -915,6 +931,7 @@ impl BigPicture {
         }
         self.keyboard_side_inset(window);
         self.keyboard_avoidance(window);
+        self.touch_keyboard_effects(window, cx);
     }
 
     /// The side placement: left of an anchor the centred keyboard would

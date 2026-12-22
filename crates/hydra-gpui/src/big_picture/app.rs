@@ -32,6 +32,8 @@ pub struct BigPicture {
     pub(super) portals: Vec<AnyElement>,
     /// The on-screen keyboard.
     pub(super) keyboard: super::components::virtual_keyboard::VirtualKeyboardState,
+    /// The system's touch keyboard, for taps on a handheld.
+    pub(super) touch_keyboard: super::components::touch_keyboard::TouchKeyboard,
     /// The toast host and its store.
     pub(super) toast: super::components::toast::ToastHost,
     /// The pathname whose entry focus hasn't landed yet.
@@ -116,6 +118,7 @@ impl BigPicture {
             pages: pages::Pages::new(this, window, cx),
             portals: Vec::new(),
             keyboard: Default::default(),
+            touch_keyboard: Default::default(),
             toast: Default::default(),
             router,
             root_focus,
@@ -247,6 +250,7 @@ impl BigPicture {
 
 impl Render for BigPicture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        super::handheld::refresh();
         let navigation_revision = nav::revision();
         if window.focused(cx).is_none() {
             window.focus(&self.root_focus, cx);
@@ -343,6 +347,10 @@ impl Render for BigPicture {
                                         .h(viewport.height)
                                         .children(layer)
                                 });
+                                // the handheld bar is wide and solid: the
+                                // modals go over it
+                                let (under, over) =
+                                    if handheld { (None, layer) } else { (layer, None) };
                                 // the content column
                                 div()
                                     .relative()
@@ -371,11 +379,15 @@ impl Render for BigPicture {
                                             .children(page),
                                     )
                                     .children(hints)
-                                    .children(layer)
+                                    .children(under)
                                     // the dock's place in the avoiding mode
                                     .children(keyboard_spacer)
+                                    .children(self.touch_keyboard_room(window).map(|room| {
+                                        div().flex_none().w_full().h(px(room))
+                                    }))
                                     // the header, over the page
                                     .child(header)
+                                    .children(over)
                             });
                         // the shell row
                         div()

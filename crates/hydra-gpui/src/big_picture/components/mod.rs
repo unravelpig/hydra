@@ -39,6 +39,7 @@ pub mod typography;
 pub mod user_profile;
 pub mod vertical_game_card;
 pub mod vertical_store_game_card;
+pub mod touch_keyboard;
 pub mod virtual_keyboard;
 
 use gpui::{Rgba, Styled, Svg, px, svg};

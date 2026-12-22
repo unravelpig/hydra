@@ -410,7 +410,6 @@ impl VerticalGameCard {
                     .bg(theme::surface())
                     .children(cover_media)
                     .children(if handheld { None } else { sheen })
-
                     .when_some(self.cover_overlay, |d, overlay| {
                         d.child(div().absolute().inset_0().child(overlay))
                     }),

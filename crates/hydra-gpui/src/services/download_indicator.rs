@@ -194,6 +194,8 @@ pub struct Indicator {
     revision: u64,
     downloads: Vec<Download>,
     queue_order: Vec<String>,
+    /// The last download that ran.
+    last_active: Option<String>,
 }
 
 struct IndicatorGlobal(Entity<Indicator>);
@@ -220,6 +222,7 @@ pub fn init(cx: &mut App) {
             revision: u64::MAX,
             downloads: Vec::new(),
             queue_order: Vec::new(),
+            last_active: None,
         };
         i.refresh(cx);
         i
@@ -238,6 +241,9 @@ impl Indicator {
             let db = app::db();
             self.downloads = layout::all(&db);
             self.queue_order = layout::normalized(&db, &self.downloads).queue_order;
+            if let Some(active) = self.downloads.iter().find(|d| layout::is_active_like(d)) {
+                self.last_active = Some(layout::id(active));
+            }
         }
         // a PS4 PKG being extracted or applied shows like a download extracting
         let extraction = d
@@ -254,8 +260,13 @@ impl Indicator {
         if live != self.live {
             let previous = self.live.phase;
             self.live = live;
+            let finished = self.last_active.as_ref().is_some_and(|last| {
+                self.downloads
+                    .iter()
+                    .any(|d| layout::is_completed_like(d) && layout::id(d) == *last)
+            });
             crate::big_picture::handheld::suspend_after::downloads_changed(
-                previous, live.phase, cx,
+                previous, live.phase, finished, cx,
             );
             cx.notify();
         }

@@ -140,10 +140,6 @@ fn can_control_system() -> bool {
     hydra_core::system_power::PowerPlatform::current().can_control_system()
 }
 
-/// Runs `hydra-core`'s command for this platform, on a worker (it waits
-/// for the command).
-/// Test mode refuses it there (`test_mode::block("power action")`), and a
-/// Big Picture test window never gets this far.
 /// Suspends the system now, without asking (the downloads are over and the
 /// player asked for it beforehand).
 pub(in crate::big_picture) fn suspend_now() {
@@ -154,6 +150,10 @@ pub(in crate::big_picture) fn suspend_now() {
     });
 }
 
+/// Runs `hydra-core`'s command for this platform, on a worker (it waits
+/// for the command).
+/// Test mode refuses it there (`test_mode::block("power action")`), and a
+/// Big Picture test window never gets this far.
 fn execute(action: PowerAction) -> Result<(), String> {
     if crate::big_picture::dev::fixed_size().is_some() {
         log::warn!("big picture: power action {action:?} refused in a test window");

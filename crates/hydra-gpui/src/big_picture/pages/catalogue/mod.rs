@@ -81,6 +81,80 @@ impl Search {
     }
 }
 
+/// The filters' lists and the last searches, kept between visits (the
+/// handheld layout, whose tabs go back and forth).
+#[derive(Default)]
+struct Kept {
+    meta: Option<Metadata>,
+    searches: Vec<(std::time::Instant, SearchKey, Vec<Edge>, usize)>,
+}
+
+/// How long a search kept is shown for.
+const KEPT_FOR: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+const KEPT_SEARCHES: usize = 6;
+
+thread_local! {
+    static KEPT: std::cell::RefCell<Kept> = std::cell::RefCell::new(Kept::default());
+}
+
+/// Reads the store's first page and its filters ahead of the first visit.
+pub fn prefetch(viewport_width: f32) {
+    let known = KEPT.with(|kept| kept.borrow().meta.is_some());
+    if known || !crate::big_picture::handheld::enabled() {
+        return;
+    }
+    let language = crate::app::i18n().language().to_string();
+    let page_size = data::page_size(viewport_width);
+    crate::ui_thread::spawn(
+        "bp-catalogue-prefetch",
+        move || {
+            let meta = data::load_metadata(Some(language));
+            let key = SearchKey {
+                values: data::values(""),
+                download_source_ids: meta.download_source_ids(),
+                page_size,
+            };
+            let page = data::fetch_page(&key, 0);
+            (meta, key, page)
+        },
+        |(meta, key, page), _| {
+            // (a visit may have been quicker)
+            if KEPT.with(|kept| kept.borrow().meta.is_some()) {
+                return;
+            }
+            if let Ok((edges, count)) = page {
+                keep_search(&key, &edges, count);
+                KEPT.with(|kept| kept.borrow_mut().meta = Some(meta));
+            }
+        },
+    );
+}
+
+/// The first page of `key`'s results, when kept.
+fn kept_search(key: &SearchKey) -> Option<(Vec<Edge>, usize)> {
+    if !crate::big_picture::handheld::enabled() {
+        return None;
+    }
+    KEPT.with(|kept| {
+        kept.borrow()
+            .searches
+            .iter()
+            .find(|(at, k, _, _)| k == key && at.elapsed() < KEPT_FOR)
+            .map(|(_, _, edges, count)| (edges.clone(), *count))
+    })
+}
+
+fn keep_search(key: &SearchKey, edges: &[Edge], count: usize) {
+    KEPT.with(|kept| {
+        let searches = &mut kept.borrow_mut().searches;
+        searches.retain(|(at, k, _, _)| k != key && at.elapsed() < KEPT_FOR);
+        searches.push((std::time::Instant::now(), key.clone(), edges.to_vec(), count));
+        if searches.len() > KEPT_SEARCHES {
+            searches.remove(0);
+        }
+    });
+}
+
 pub struct CataloguePage {
     this: WeakEntity<BigPicture>,
     mounted: bool,
@@ -146,6 +220,11 @@ impl CataloguePage {
     fn mount(&mut self) {
         self.mounted = true;
         self.generation += 1;
+        if crate::big_picture::handheld::enabled()
+            && let Some(meta) = KEPT.with(|kept| kept.borrow().meta.clone())
+        {
+            self.meta = meta;
+        }
         let this = self.this.clone();
         let generation = self.generation;
         let local_genres = crate::big_picture::handheld::enabled()
@@ -157,6 +236,7 @@ impl CataloguePage {
                 let _ = this.update(cx, |root, cx| {
                     let page = &mut root.pages.catalogue;
                     if page.mounted && page.generation == generation {
+                        KEPT.with(|kept| kept.borrow_mut().meta = Some(meta.clone()));
                         page.meta = meta;
                         cx.notify();
                     }
@@ -176,6 +256,19 @@ impl CataloguePage {
             return;
         }
         let request_id = self.search.request_id + 1;
+        if let Some((edges, count)) = kept_search(&key) {
+            self.search = Search {
+                key: Some(key),
+                request_id,
+                edges,
+                count,
+                has_data: true,
+                ..Default::default()
+            };
+            nav::scroll::cancel(SCROLL_ID);
+            self.scroll.set_offset(point(px(0.), px(0.)));
+            return;
+        }
         self.search = Search {
             key: Some(key),
             request_id,
@@ -238,6 +331,7 @@ impl CataloguePage {
                                     .collect();
                                 search.edges.extend(next);
                             } else {
+                                keep_search(&key, &edges, count);
                                 search.edges = edges;
                             }
                             search.count = count;
@@ -473,11 +567,12 @@ impl CataloguePage {
             }
         }
 
-        // Y opens the filters
+        // Y opens the filters (X in the handheld layout, where Y is the search
+        // on every page)
         let mut actions = nav::ScreenActionSet::default();
         if !self.filters_open {
             let this = self.this.clone();
-            actions.press.y = Some(ScreenActionDefinition::Handler(Handler::new(
+            let open = Some(ScreenActionDefinition::Handler(Handler::new(
                 move |_, cx| {
                     let _ = this.update(cx, |root, cx| {
                         root.pages.catalogue.open_filters();
@@ -485,6 +580,15 @@ impl CataloguePage {
                     });
                 },
             )));
+            if crate::big_picture::handheld::enabled() {
+                actions.press.x = open;
+                crate::big_picture::handheld::hints::page_x(crate::app::tr_or(
+                    "big_picture.store_filters",
+                    "Filters",
+                ));
+            } else {
+                actions.press.y = open;
+            }
         }
         nav::screen_actions("catalogue-page", actions);
 
@@ -492,14 +596,14 @@ impl CataloguePage {
         // the sides
         let page_w = (vw - crate::big_picture::layout::sidebar::spacer()).max(1.);
         let inner_w = (page_w - 2. * theme::spacing(16.)).max(1.);
-        let columns = if vw >= 1440. {
-            4
-        } else if vw >= 1024.
+        let columns = if vw >= 1024.
             && crate::big_picture::handheld::enabled()
             && self.values.mode != Mode::Classics
         {
-            // the handheld layout: upright covers, six a row
-            6
+            // the handheld layout: upright covers
+            crate::big_picture::handheld::cover_columns(inner_w, column_gap())
+        } else if vw >= 1440. {
+            4
         } else if vw >= 1024. && crate::big_picture::handheld::enabled() {
             // a handheld's screen is close to the eyes: one more per row
             3

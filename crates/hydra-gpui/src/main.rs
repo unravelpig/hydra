@@ -327,7 +327,11 @@ fn main() {
         db: db.clone(),
         api,
         i18n: std::cell::RefCell::new(Rc::new(hydra_i18n::I18n::new(&language))),
-        loader: hydra_media::images::Loader::new(3),
+        loader: hydra_media::images::Loader::new(
+            // mostly waiting for the network: as many as the processor takes
+            // without the pages noticing
+            std::thread::available_parallelism().map_or(3, |n| (n.get() / 2 + 1).clamp(3, 8)),
+        ),
         native_dir: user_data.clone(),
         scale: std::cell::Cell::new(1.0),
     });

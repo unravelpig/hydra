@@ -7,7 +7,7 @@ use gpui::{
     Window, div, px,
 };
 
-mod catalogue;
+pub(in crate::big_picture) mod catalogue;
 mod component_lab;
 mod downloads;
 mod game;

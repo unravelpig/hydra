@@ -373,7 +373,12 @@ impl Metadata {
                 .map(|(key, name)| (main_data::platform_label(name).to_string(), key.clone()))
                 .collect(),
             FilterType::Genres if classics => pairs(&self.launchbox_genres),
-            FilterType::Genres => pairs(&self.steam_genres),
+            // (the handheld layout: named in the user's language)
+            FilterType::Genres => self
+                .steam_genres
+                .iter()
+                .map(|genre| (local_genre(genre), genre.clone()))
+                .collect(),
             FilterType::Tags => self
                 .steam_tags
                 .iter()
@@ -416,6 +421,9 @@ pub fn load_metadata(local_genres: Option<String>) -> Metadata {
     // the handheld cards name the genre in the user's language (given by
     // the caller: this runs off the UI thread): the same list in that
     // language, item for item
+    if local_genres.as_deref() == Some("en") {
+        GENRE_NAMES.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
     if let Some(language) = local_genres.filter(|language| language != "en")
         && let Ok(value) = main_data::steam_genres(&api, &language)
     {

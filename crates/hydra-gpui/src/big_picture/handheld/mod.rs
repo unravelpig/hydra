@@ -7,12 +7,13 @@
 //! `"auto"` (the default), which is on for a device that runs on a battery.
 //! `HYDRA_BP_HANDHELD=1` or `=0` overrides it, to look at either layout.
 
-pub mod suspend_after;
 pub mod hints;
 pub mod status_bar;
+pub mod suspend_after;
 pub mod top_bar;
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use serde_json::Value;
 
@@ -61,8 +62,28 @@ fn battery_device() -> bool {
     *BATTERY.get_or_init(hydra_system::has_battery)
 }
 
-/// The handheld layout is on.
+/// The layout in use: 0 not read yet, 1 on, 2 off.
+static ENABLED: AtomicU8 = AtomicU8::new(0);
+
+/// The handheld layout is on. Asked by every card and button of a frame, so
+/// it answers from the last [`refresh`] (the preferences are a database
+/// read).
 pub fn enabled() -> bool {
+    match ENABLED.load(Ordering::Relaxed) {
+        0 => refresh(),
+        on => on == 1,
+    }
+}
+
+/// Reads the preference again: once a frame, before anything draws, so a
+/// whole frame has one layout.
+pub fn refresh() -> bool {
+    let on = read_enabled();
+    ENABLED.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+    on
+}
+
+fn read_enabled() -> bool {
     match std::env::var("HYDRA_BP_HANDHELD").as_deref() {
         Ok("1") => return true,
         Ok("0") => return false,
@@ -279,6 +300,12 @@ pub fn free_space(path: &str) -> Option<u64> {
         read.insert(path.to_string(), (Instant::now(), free));
         free
     })
+}
+
+/// How many upright covers a row of `width` holds, `gap` apart: six on a
+/// 1280px screen, more where the system's scale leaves more room.
+pub fn cover_columns(width: f32, gap: f32) -> usize {
+    (((width + gap) / (190. + gap)).round() as usize).clamp(3, 12)
 }
 
 /// How far a page reaches up under the header: the header's height, and

@@ -116,6 +116,27 @@ pub fn register(data_dir: &Path) -> Result<(), String> {
     }
 }
 
+/// Xbox mode is set to open Hydra from a folder that is no longer there (its
+/// folder was moved or renamed): it opens nothing until Hydra is registered
+/// again.
+pub fn moved_away() -> bool {
+    #[cfg(windows)]
+    {
+        windows_impl::moved_away()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Puts back the registered package's files when they are gone (Hydra's
+/// folder replaced by a newer copy). Nothing to do when not registered.
+pub fn repair() {
+    #[cfg(windows)]
+    windows_impl::repair();
+}
+
 /// Removes the registration and puts back the home app selected before.
 pub fn unregister() -> Result<(), String> {
     #[cfg(windows)]

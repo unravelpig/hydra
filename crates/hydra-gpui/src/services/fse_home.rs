@@ -33,9 +33,53 @@ pub fn init(user_data: &std::path::Path) {
         return;
     }
     std::thread::spawn(|| {
-        store(hydra_fse::status());
+        let status = hydra_fse::status();
+        if status.is_registered() {
+            hydra_fse::repair();
+        }
+        store(status);
         crate::ui_thread::invoke(redraw);
+        if hydra_fse::moved_away() {
+            log::warn!("fse: Xbox mode opens Hydra from a folder that is gone");
+            tell_moved();
+        }
     });
+}
+
+/// Tells that Xbox mode no longer finds Hydra, once Big Picture is there to
+/// show it (and only then: elsewhere there is no switch to turn on).
+fn tell_moved() {
+    static TOLD: AtomicBool = AtomicBool::new(false);
+    for _ in 0..60 {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        crate::ui_thread::invoke(|cx| {
+            if crate::big_picture::root().is_none() || TOLD.swap(true, Ordering::Relaxed) {
+                return;
+            }
+            crate::big_picture::components::toast::show_warning(
+                crate::app::tr_or(
+                    "big_picture.xbox_mode_moved_title",
+                    "Xbox mode can't find Hydra",
+                )
+                .to_string(),
+                ToastOptions {
+                    message: Some(
+                        crate::app::tr_or(
+                            "big_picture.xbox_mode_moved_message",
+                            "Hydra's folder has moved. Turn on \u{201c}Use Hydra as the Xbox mode home app\u{201d} again in Settings > Big Picture.",
+                        )
+                        .to_string(),
+                    ),
+                    duration: Some(15000),
+                    ..Default::default()
+                },
+                cx,
+            );
+        });
+        if TOLD.load(Ordering::Relaxed) {
+            return;
+        }
+    }
 }
 
 fn redraw(cx: &mut App) {

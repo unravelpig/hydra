@@ -136,6 +136,18 @@ pub struct DropdownSelect {
     pub content_width: bool,
 }
 
+/// The handheld layout's corners.
+const HANDHELD_CORNER: f32 = 14.;
+
+/// An option's height (taller for a finger).
+fn option_height() -> f32 {
+    if crate::big_picture::handheld::enabled() {
+        52.
+    } else {
+        44.
+    }
+}
+
 impl DropdownSelect {
     pub fn new(
         focus_id: impl Into<String>,
@@ -258,6 +270,13 @@ impl DropdownSelect {
         } else {
             theme::text()
         };
+        // the handheld layout: rounder and larger, like its buttons
+        let handheld = crate::big_picture::handheld::enabled();
+        let corner = if handheld {
+            HANDHELD_CORNER
+        } else {
+            theme::spacing(2.)
+        };
         let content_width = self.content_width;
         let main = option_content(
             selected.as_ref(),
@@ -301,18 +320,20 @@ impl DropdownSelect {
                 }
             })
             .px(px(self.trigger_size.map_or(theme::spacing(4.), |t| t.1)))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(corner))
             .border_1()
             .border_color(border)
-            .bg(if self.disabled {
+            .bg(if handheld {
+                white(if open || focus_visible { 0.14 } else { 0.1 })
+            } else if self.disabled {
                 // color-mix(surface 80%, background)
                 rgba8(13, 13, 13, 1.)
             } else {
                 theme::background()
             })
             .text_color(text_color)
-            .text_size(px(14.))
-            .line_height(px(16.59))
+            .text_size(px(if handheld { 16. } else { 14. }))
+            .line_height(px(if handheld { 20. } else { 16.59 }))
             .when(self.disabled, |d| d.opacity(0.72))
             .transitions(|t| {
                 t.border_color(css(200, crate::theme::ease_in_out))
@@ -337,7 +358,13 @@ impl DropdownSelect {
             )
             // box-shadow: 0 0 0 1px, outside the 1px border (Chromium's rows:
             // the ring at 207 and 248 around the border's 208 and 247)
-            .children(ring.map(|ring| outline_around_border(1., 0., theme::spacing(2.), 1., ring)));
+            .children(ring.filter(|_| !handheld).map(|ring| {
+                outline_around_border(1., 0., theme::spacing(2.), 1., ring)
+            }))
+            // the handheld layout's ring, as its buttons'
+            .when(handheld && focus_visible, |d| {
+                d.child(outline_around_border(3., 3., corner, 1., white(1.)))
+            });
         let trigger = if self.disabled {
             trigger.into_any_element()
         } else {
@@ -412,7 +439,7 @@ impl DropdownSelect {
         let content_h: f32 = self
             .options
             .iter()
-            .map(|o| if o.rich() { 60. } else { 44. })
+            .map(|o| if o.rich() { 60. } else { option_height() })
             .sum::<f32>()
             + 2.;
         let below = vh - (f32::from(anchor.bottom()) + MENU_OFFSET);
@@ -429,6 +456,7 @@ impl DropdownSelect {
             f32::from(anchor.bottom()) + MENU_OFFSET
         };
         let pointer = nav::pointer_events();
+        let handheld = crate::big_picture::handheld::enabled();
 
         // B and Select close the menu and give the trigger its focus back
         let close_restore = Handler::new(|window, cx| close(true, window, cx));
@@ -492,12 +520,12 @@ impl DropdownSelect {
                                         .justify_between()
                                         .gap(px(if rich { 0. } else { theme::spacing(3.) }))
                                         .w_full()
-                                        .min_h(px(if rich { 60. } else { 44. }))
+                                        .min_h(px(if rich { 60. } else { option_height() }))
                                         .px(px(theme::spacing(4.)))
                                         .py(px(theme::spacing(2.)))
                                         .text_color(theme::text())
-                                        .text_size(px(14.))
-                                        .line_height(px(16.59))
+                                        .text_size(px(if handheld { 16. } else { 14. }))
+                                        .line_height(px(if handheld { 20. } else { 16.59 }))
                                         .when_some(bg, |d, bg| d.bg(bg))
                                         .transitions(|t| t.bg(css(180, crate::theme::ease)))
                                         .when(pointer, |d| d.hover(move |s| s.bg(hover_bg)))
@@ -540,7 +568,11 @@ impl DropdownSelect {
                         .w(px(width))
                         .h(px(height))
                         .overflow_y_scroll()
-                        .rounded(px(theme::spacing(2.)))
+                        .rounded(px(if handheld {
+                            HANDHELD_CORNER
+                        } else {
+                            theme::spacing(2.)
+                        }))
                         .border_1()
                         .border_color(theme::secondary_border())
                         // color-mix(surface 92%, background)

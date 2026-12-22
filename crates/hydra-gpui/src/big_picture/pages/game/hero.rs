@@ -311,12 +311,13 @@ pub(in crate::big_picture) fn line(key: &str, default: &str, value: &str) -> Str
     crate::app::tr_or(&format!("big_picture.{key}"), default).replace("{{n}}", value)
 }
 
-/// The leading number of a HowLongToBeat duration ("27½ Hours").
-fn hltb_hours(duration: &str) -> Option<f64> {
-    let word = duration.split(' ').next()?;
-    let digits: String = word.chars().take_while(char::is_ascii_digit).collect();
-    let hours: f64 = digits.parse().ok()?;
-    Some(if word.contains('½') { hours + 0.5 } else { hours })
+/// A HowLongToBeat time on its card: "27½ h".
+pub(in crate::big_picture) fn story_label(hours: f64) -> String {
+    let half = if hours.fract() >= 0.5 { "½" } else { "" };
+    match hours.floor() {
+        0. => format!("{half} h"),
+        whole => format!("{whole:.0}{half} h"),
+    }
 }
 
 /// One card of the hero's bottom row.
@@ -481,7 +482,7 @@ fn stat_cards(props: &HeroProps) -> Vec<AnyElement> {
     }
     // the main story's time, and what is left of it
     if let Some(story) = props.hltb.and_then(|list| list.first())
-        && let Some(hours) = hltb_hours(&story.duration)
+        && let Some(hours) = story.hours
     {
         let left = (hours - played_hours).ceil();
         let note = if game.is_none() {
@@ -494,7 +495,7 @@ fn stat_cards(props: &HeroProps) -> Vec<AnyElement> {
         cards.push(stat_card(
             "flag",
             "HowLongToBeat".into(),
-            format!("{} h", story.duration.split(' ').next().unwrap_or_default()),
+            story_label(hours),
             line("game_card_story", "the story", ""),
             game.map(|_| (played_hours / hours) as f32),
             note,
@@ -646,10 +647,22 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
             // the handheld layout: X opens the options from anywhere on
             // the hero
             if handheld {
+                let open = props.on_open_settings.clone();
                 nav::input::listen(
                     "game-hero-x",
                     nav::input::Listen::Button(nav::input::PadButton::X),
-                    props.on_open_settings.clone(),
+                    Handler::new(move |window, cx| {
+                        // (not under a modal or the keyboard, nor over the
+                        // focused item's own X)
+                        let own = nav::current_focus_id()
+                            .is_some_and(|id| nav::item_actions_meta(&id).has_press_x);
+                        if !own
+                            && nav::active_layer_id().as_deref()
+                                == Some(nav_ids::BIG_PICTURE_APP_LAYER_ID)
+                        {
+                            (open.0)(window, cx);
+                        }
+                    }),
                 );
                 crate::big_picture::handheld::hints::page_x(crate::app::tr_or(
                     "big_picture.hint_options",

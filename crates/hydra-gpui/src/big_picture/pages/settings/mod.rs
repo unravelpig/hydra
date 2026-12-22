@@ -134,6 +134,11 @@ pub struct SettingsPage {
     file_picker: crate::big_picture::modals::file_explorer::FileExplorerModal,
 }
 
+/// The device's settings, read ahead of the page (`system`).
+pub(in crate::big_picture) fn read_system(cx: &mut gpui::App) {
+    system::load(cx);
+}
+
 impl SettingsPage {
     pub fn new(this: WeakEntity<BigPicture>) -> Self {
         SettingsPage {
@@ -278,6 +283,12 @@ impl SettingsPage {
 
         // the old panel fades out, then the new one fades in and takes the
         // focus
+        // (a handheld's list steps through the panels: they change at once)
+        if handheld && self.shown.as_ref().is_some_and(|shown| *shown != self.tab) {
+            self.shown = Some(self.tab.clone());
+            self.leaving = None;
+            self.pending_focus = self.initial_focus();
+        }
         match &self.shown {
             None => self.shown = Some(self.tab.clone()),
             Some(shown) if *shown != self.tab && self.leaving.is_none() => {
@@ -350,10 +361,13 @@ impl SettingsPage {
         } else if self.account_privacy.requested {
             self.account_privacy = Default::default();
         }
+        if handheld {
+            system::note_updates(cx);
+        }
         // System: the device's readings on mount
         if self.shown.as_deref().is_some_and(|tab| tab.starts_with("system-")) {
             if !self.system.requested {
-                self.system.requested = true;
+                self.system = system::opening();
                 system::load(cx);
             }
         } else if self.system.requested {

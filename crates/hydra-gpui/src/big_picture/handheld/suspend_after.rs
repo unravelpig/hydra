@@ -1,7 +1,9 @@
 //! Suspend when the downloads are over: with the preference on, the device
 //! goes to sleep a minute after the last download (and its extraction)
 //! finishes. A download that starts in that minute, a running game or
-//! turning the preference off cancels it. An installer that needs clicks is
+//! turning the preference off cancels it, and while the player is using the
+//! device it waits for a quiet minute. A download cancelled, paused or
+//! failed is not one that finished. An installer that needs clicks is
 //! not waited for: the device sleeps with the files ready.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -48,15 +50,16 @@ fn busy(phase: Phase) -> bool {
     )
 }
 
-/// The downloads' state changed (the header's indicator tells).
-pub fn downloads_changed(previous: Phase, current: Phase, cx: &mut App) {
+/// The downloads' state changed (the header's indicator tells); `finished`:
+/// the last download that ran is complete.
+pub fn downloads_changed(previous: Phase, current: Phase, finished: bool, cx: &mut App) {
     if busy(current) {
         // something is downloading again
         PLAN.fetch_add(1, Ordering::SeqCst);
         return;
     }
-    // over: nothing left active or queued (a pause is the player's choice)
-    if !(busy(previous) && current == Phase::Idle) {
+    // over: nothing left active or queued
+    if !(busy(previous) && current == Phase::Idle && finished) {
         return;
     }
     if !wanted()
@@ -87,15 +90,29 @@ pub fn downloads_changed(previous: Phase, current: Phase, cx: &mut App) {
         cx,
     );
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(DELAY).await;
-        let _ = cx.update(|_| {
-            if PLAN.load(Ordering::SeqCst) == plan
-                && wanted()
-                && crate::services::games::running_keys().is_empty()
-            {
+        let mut wait = DELAY;
+        loop {
+            cx.background_executor().timer(wait).await;
+            let next = cx.update(|_| {
+                if PLAN.load(Ordering::SeqCst) != plan
+                    || !wanted()
+                    || !crate::services::games::running_keys().is_empty()
+                {
+                    return None;
+                }
+                let quiet = crate::big_picture::nav::input::since_last_input();
+                if quiet < DELAY {
+                    // someone is there: a minute after their last press
+                    return Some(DELAY - quiet);
+                }
                 crate::big_picture::layout::power_menu::suspend_now();
+                None
+            });
+            match next {
+                Some(next) => wait = next.max(Duration::from_secs(1)),
+                None => break,
             }
-        });
+        }
     })
     .detach();
 }

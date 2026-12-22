@@ -9,6 +9,8 @@
 //! cards are a PowerShell query on Windows), so they run off the UI thread.
 
 use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui::{
     AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div,
@@ -39,6 +41,8 @@ const DISPLAY_SETTINGS: &str = "system-display-settings";
 const STORAGE_SETTINGS: &str = "system-storage-settings";
 const CHECK_UPDATES: &str = "system-check-updates";
 const HYDRA_UPDATES: &str = "system-hydra-updates";
+const INTEL_DRIVER: &str = "system-intel-driver";
+const WINDOWS_UPDATES: &str = "system-windows-updates";
 const CONTROLLERS: &str = "system-controllers";
 const POWER: &str = "system-power";
 const DATE_TIME: &str = "system-date-time";
@@ -62,94 +66,202 @@ fn tr(key: &str, default: &str) -> SharedString {
     crate::app::tr_or(&format!("big_picture.settings_system_{key}"), default)
 }
 
-fn read() -> SystemState {
+/// The changes asked for so far: a reading taken before the last one is
+/// out of date.
+static CHANGES: AtomicU64 = AtomicU64::new(0);
+/// The last change of each kind ([`Change`]).
+static LAST: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+/// One change at a time.
+static WORKING: Mutex<()> = Mutex::new(());
+
+/// What a change is about: a later one of the same kind replaces it.
+#[derive(Clone, Copy)]
+enum Change {
+    Wifi,
+    Bluetooth,
+    Volume,
+    Mute,
+    Brightness,
+}
+
+/// The last readings: the tab opens on them, and they are read again
+/// behind it.
+static LAST_READ: Mutex<Option<SystemState>> = Mutex::new(None);
+
+/// What the tab opens with.
+pub fn opening() -> SystemState {
     SystemState {
         requested: true,
-        loaded: true,
-        radios: hydra_system::radios(),
-        volume: hydra_system::volume(),
-        brightness: hydra_system::brightness(),
-        disk: hydra_system::system_disk(),
-        gpus: hydra_system::gpus(),
+        ..LAST_READ
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .unwrap_or_default()
     }
 }
 
-fn store(state: SystemState, focus: bool, cx: &mut App) {
+/// `change` on the readings kept, and on the tab when it shows.
+fn update(change: impl FnOnce(&mut SystemState), cx: &mut App) {
+    let state = {
+        let mut last = LAST_READ.lock().unwrap_or_else(|e| e.into_inner());
+        let state = last.get_or_insert_with(Default::default);
+        change(state);
+        state.clone()
+    };
     let Some(root) = crate::big_picture::root() else {
         return;
     };
     root.update(cx, |root, cx| {
         let page = &mut root.pages.settings;
-        // the tab was left meanwhile
-        if !page.system.requested {
-            return;
+        if page.system.requested {
+            page.system = SystemState {
+                requested: true,
+                ..state
+            };
+            cx.notify();
         }
-        // (the handheld layout keeps the focus on the list of sections)
-        if focus && !crate::big_picture::handheld::enabled() {
-            page.pending_focus = Some(first_focus(&state).into());
-        }
-        page.system = state;
-        cx.notify();
     });
 }
 
-/// Reads the tab's values (on its first showing).
+/// Reads everything: what answers at once first, then the brightness and
+/// the graphics cards (PowerShell queries on Windows). A value changed while
+/// it was read keeps the change.
 pub fn load(_cx: &mut App) {
-    crate::ui_thread::spawn("bp-settings-system", read, |state, cx| {
-        store(state, true, cx)
+    let changes = CHANGES.load(Ordering::SeqCst);
+    let current = move || CHANGES.load(Ordering::SeqCst) == changes;
+    crate::ui_thread::spawn(
+        "bp-settings-system",
+        || {
+            (
+                hydra_system::radios(),
+                hydra_system::volume(),
+                hydra_system::system_disk(),
+            )
+        },
+        move |(radios, volume, disk), cx| {
+            update(
+                |state| {
+                    if current() || !state.loaded {
+                        state.radios = radios;
+                        state.volume = volume;
+                    }
+                    state.disk = disk;
+                    state.loaded = true;
+                },
+                cx,
+            )
+        },
+    );
+    crate::ui_thread::spawn("bp-settings-brightness", hydra_system::brightness, {
+        move |brightness, cx| {
+            if current() {
+                update(|state| state.brightness = brightness, cx);
+            }
+        }
     });
-}
-
-/// The tab's first item, once its readings are in.
-fn first_focus(state: &SystemState) -> &'static str {
-    if state.radios.wifi.is_some() {
-        WIFI
-    } else if state.radios.bluetooth.is_some() {
-        BLUETOOTH
-    } else {
-        NETWORK_SETTINGS
+    // (they don't change while Hydra runs)
+    let known = LAST_READ
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|state| !state.gpus.is_empty());
+    if !known {
+        crate::ui_thread::spawn("bp-settings-gpus", hydra_system::gpus, |gpus, cx| {
+            update(|state| state.gpus = gpus, cx)
+        });
     }
 }
 
 /// Shows `change` at once, runs `work` off the UI thread, then reads the
 /// values again (a failure shows as a toast and the old value comes back).
+/// Presses come faster than the system answers: the changes run one by one,
+/// one replaced by a later one of its kind is skipped, and only the last
+/// of a kind reads its value back.
 fn apply(
+    kind: Change,
     change: impl FnOnce(&mut SystemState),
     work: impl FnOnce() -> Result<(), String> + Send + 'static,
     cx: &mut App,
 ) {
-    if let Some(root) = crate::big_picture::root() {
-        root.update(cx, |root, cx| {
-            change(&mut root.pages.settings.system);
-            cx.notify();
-        });
-    }
+    update(change, cx);
+    let number = CHANGES.fetch_add(1, Ordering::SeqCst) + 1;
+    LAST[kind as usize].store(number, Ordering::SeqCst);
+    let last = move || LAST[kind as usize].load(Ordering::SeqCst) == number;
     crate::ui_thread::spawn(
         "bp-settings-system-apply",
-        move || (work(), read()),
-        |(result, state), cx| {
-            if let Err(message) = result {
-                log::warn!("system settings: {message}");
-                crate::big_picture::components::toast::show_error(
-                    tr("failed", "Could not change that setting").to_string(),
-                    ToastOptions {
-                        message: Some(message),
-                        duration: Some(6000),
-                        ..Default::default()
-                    },
-                    cx,
-                );
+        move || {
+            let _one = WORKING.lock().unwrap_or_else(|e| e.into_inner());
+            if !last() {
+                return (Ok(()), None);
             }
-            store(state, false, cx);
+            let result = work();
+            (result, last().then(|| kind.read()))
+        },
+        move |(result, reading), cx| {
+            if let Err(message) = result {
+                failed(message, cx);
+            }
+            if let Some(reading) = reading
+                && last()
+            {
+                update(|state| reading.store(state), cx);
+            }
         },
     );
 }
 
+/// What a change is read back as.
+enum Reading {
+    Radios(Radios),
+    Volume(Option<Volume>),
+    Brightness(Option<u8>),
+}
+
+impl Change {
+    fn read(self) -> Reading {
+        match self {
+            Change::Wifi | Change::Bluetooth => Reading::Radios(hydra_system::radios()),
+            Change::Volume | Change::Mute => Reading::Volume(hydra_system::volume()),
+            Change::Brightness => Reading::Brightness(hydra_system::brightness()),
+        }
+    }
+}
+
+impl Reading {
+    fn store(self, state: &mut SystemState) {
+        match self {
+            Reading::Radios(radios) => state.radios = radios,
+            Reading::Volume(volume) => state.volume = volume,
+            Reading::Brightness(brightness) => state.brightness = brightness,
+        }
+    }
+}
+
+fn failed(message: String, cx: &mut App) {
+    log::warn!("system settings: {message}");
+    crate::big_picture::components::toast::show_error(
+        tr("failed", "Could not change that setting").to_string(),
+        ToastOptions {
+            message: Some(message),
+            duration: Some(6000),
+            ..Default::default()
+        },
+        cx,
+    );
+}
+
+/// Runs `work` (opening a page of the system's) off the UI thread.
+fn launch(work: impl FnOnce() -> Result<(), String> + Send + 'static) {
+    crate::ui_thread::spawn("bp-settings-system-open", work, |result, cx| {
+        if let Err(message) = result {
+            failed(message, cx);
+        }
+    });
+}
+
 /// Opens one of the system's own pages.
 fn open(page: SettingsPage) -> Handler {
-    Handler::new(move |_, cx| {
-        apply(|_| {}, move || hydra_system::open_settings(page), cx);
-    })
+    Handler::new(move |_, _| launch(move || hydra_system::open_settings(page)))
 }
 
 fn stepped(level: u8, delta: i16) -> u8 {
@@ -166,6 +278,7 @@ fn volume_step(delta: i16) -> Handler {
         };
         let level = stepped(volume.level, delta);
         apply(
+            Change::Volume,
             move |state| {
                 state.volume = Some(Volume {
                     level,
@@ -191,6 +304,7 @@ fn brightness_step(delta: i16) -> Handler {
         };
         let level = stepped(brightness, delta);
         apply(
+            Change::Brightness,
             move |state| state.brightness = Some(level),
             move || hydra_system::set_brightness(level),
             cx,
@@ -359,7 +473,12 @@ pub fn summary(state: &SystemState, part: Part) -> Option<String> {
                 format!("{}%", volume.level)
             }
         }),
-        _ => None,
+        Part::Updates => match UPDATES_READY.with(std::cell::Cell::get) {
+            0 => None,
+            1 => Some(tr("updates_one", "1 new").to_string()),
+            n => Some(tr("updates_some", "{{n}} new").replace("{{n}}", &n.to_string())),
+        },
+        Part::More => None,
     }
 }
 
@@ -390,6 +509,20 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
     }
     let gpu_id = |index: usize| format!("system-gpu-driver-{index}");
 
+    let (intel, windows) = if part == Part::Updates {
+        crate::services::intel_driver::check(false);
+        crate::services::windows_updates::check(false);
+        (
+            crate::services::intel_driver::state(),
+            crate::services::windows_updates::state(),
+        )
+    } else {
+        Default::default()
+    };
+    // Intel's card has a row of its own
+    let own_page = |gpu: &Gpu| {
+        gpu.vendor == hydra_system::GpuVendor::Intel && intel.installed.is_some()
+    };
     // the rows, top to bottom, for the focus to step through
     let mut rows: Vec<Vec<String>> = Vec::new();
     let row = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
@@ -417,13 +550,19 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
         }
         Part::Storage => rows.push(row(&[STORAGE_SETTINGS])),
         Part::Updates => {
+            rows.push(row(&[HYDRA_UPDATES]));
+            if intel.installed.is_some() {
+                rows.push(row(&[INTEL_DRIVER]));
+            }
+            if windows.available {
+                rows.push(row(&[WINDOWS_UPDATES]));
+            }
+            rows.push(row(&[CHECK_UPDATES]));
             for (index, gpu) in state.gpus.iter().enumerate() {
-                if gpu.driver_page().is_some() {
+                if gpu.driver_page().is_some() && !own_page(gpu) {
                     rows.push(vec![gpu_id(index)]);
                 }
             }
-            rows.push(row(&[CHECK_UPDATES]));
-            rows.push(row(&[HYDRA_UPDATES]));
         }
         Part::More => {
             rows.push(row(&[CONTROLLERS]));
@@ -460,6 +599,7 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
                         Handler::new(move |_, cx| {
                             let checked = !on;
                             apply(
+                                Change::Wifi,
                                 move |state| state.radios.wifi = Some(checked),
                                 move || hydra_system::set_radio(RadioKind::Wifi, checked),
                                 cx,
@@ -485,6 +625,7 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
                         Handler::new(move |_, cx| {
                             let checked = !on;
                             apply(
+                                Change::Bluetooth,
                                 move |state| state.radios.bluetooth = Some(checked),
                                 move || hydra_system::set_radio(RadioKind::Bluetooth, checked),
                                 cx,
@@ -523,6 +664,7 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
                         Handler::new(move |_, cx| {
                             let muted = !muted;
                             apply(
+                                Change::Mute,
                                 move |state| {
                                     if let Some(volume) = &mut state.volume {
                                         volume.muted = muted;
@@ -624,46 +766,6 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
                 ));
             }
             Part::Updates => {
-                for (index, gpu) in state.gpus.iter().enumerate() {
-                    let version = match &gpu.driver_date {
-                        Some(date) => format!(
-                            "{} {} · {date}",
-                            tr("driver", "Driver"),
-                            gpu.driver_version
-                        ),
-                        None => format!("{} {}", tr("driver", "Driver"), gpu.driver_version),
-                    };
-                    match gpu.driver_page() {
-                        Some(page) => {
-                            let id = gpu_id(index);
-                            items.push(link_row(
-                                &id,
-                                "monitor",
-                                gpu.name.clone().into(),
-                                format!("{version} · {}", tr("driver_page", "Get the latest driver"))
-                                    .into(),
-                                Handler::new(move |_, cx| cx.open_url(page)),
-                                overrides_of(&id),
-                            ));
-                        }
-                        None => items.push(panel(vec![
-                            detail(gpu.name.clone().into(), version),
-                        ])),
-                    }
-                }
-                items.push(link_row(
-                    CHECK_UPDATES,
-                    "fe-windows-logo",
-                    tr("system_updates", "System"),
-                    tr(
-                        "system_updates_description",
-                        "Security fixes, and the firmware and drivers the manufacturer ships",
-                    ),
-                    Handler::new(|_, cx| {
-                        apply(|_| {}, hydra_system::check_system_updates, cx);
-                    }),
-                    overrides_of(CHECK_UPDATES),
-                ));
                 // Hydra's own updates: this copy can stay as it is (a
                 // build of one's own, which an official update would replace)
                 let on = !crate::services::app_update::official_off();
@@ -695,6 +797,57 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
                     }),
                     overrides_of(HYDRA_UPDATES),
                 ));
+                if intel.installed.is_some() {
+                    items.push(intel_driver_row(&intel, overrides_of(INTEL_DRIVER)));
+                }
+                if windows.available {
+                    items.push(windows_updates_row(&windows, overrides_of(WINDOWS_UPDATES)));
+                }
+                items.push(link_row(
+                    CHECK_UPDATES,
+                    "fe-windows-logo",
+                    if windows.available {
+                        tr("windows_page", "Windows Update page")
+                    } else {
+                        tr("system_updates", "System")
+                    },
+                    tr(
+                        "system_updates_description",
+                        "Security fixes, and the firmware and drivers the manufacturer ships",
+                    ),
+                    Handler::new(|_, _| launch(hydra_system::check_system_updates)),
+                    overrides_of(CHECK_UPDATES),
+                ));
+                for (index, gpu) in state.gpus.iter().enumerate() {
+                    if own_page(gpu) {
+                        continue;
+                    }
+                    let version = match &gpu.driver_date {
+                        Some(date) => format!(
+                            "{} {} · {date}",
+                            tr("driver", "Driver"),
+                            gpu.driver_version
+                        ),
+                        None => format!("{} {}", tr("driver", "Driver"), gpu.driver_version),
+                    };
+                    match gpu.driver_page() {
+                        Some(page) => {
+                            let id = gpu_id(index);
+                            items.push(link_row(
+                                &id,
+                                "monitor",
+                                gpu.name.clone().into(),
+                                format!("{version} · {}", tr("driver_page", "Get the latest driver"))
+                                    .into(),
+                                Handler::new(move |_, cx| cx.open_url(page)),
+                                overrides_of(&id),
+                            ));
+                        }
+                        None => items.push(panel(vec![
+                            detail(gpu.name.clone().into(), version),
+                        ])),
+                    }
+                }
             }
             Part::More => {
                 items.push(link(
@@ -730,6 +883,137 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
             .children(items)
             .into_any_element()
     })
+}
+
+/// Intel's graphics driver: the version, and a press looks for a new one or
+/// installs it.
+fn intel_driver_row(
+    state: &crate::services::intel_driver::State,
+    overrides: Option<FocusOverrides>,
+) -> AnyElement {
+    use crate::services::intel_driver::{self, Work};
+    let ready = state.update_ready();
+    let latest = state.latest.as_ref().map_or("", |l| l.version.as_str());
+    let status = match state.work {
+        Work::Checking => tr("own_checking", "Looking for updates\u{2026}").to_string(),
+        Work::Downloading(progress) => format!(
+            "{} \u{b7} {:.0} %",
+            tr("own_downloading", "Downloading {{n}}").replace("{{n}}", latest),
+            progress * 100.
+        ),
+        Work::Installing => tr("claw_installing", "Its installer is open").to_string(),
+        Work::None if state.failed => {
+            tr("claw_failed", "Something went wrong; press to try again").to_string()
+        }
+        Work::None if ready => {
+            tr("claw_update", "{{n}} is out: press to update").replace("{{n}}", latest)
+        }
+        Work::None => tr("own_up_to_date", "Up to date").to_string(),
+    };
+    let installed = state.installed.as_ref().map_or("", |(_, version)| version);
+    crate::big_picture::handheld::link_row(
+        INTEL_DRIVER,
+        "monitor",
+        tr("intel_driver", "Intel graphics driver"),
+        format!("{installed} \u{b7} {status}").into(),
+        Handler::new(move |_, _| {
+            if ready {
+                intel_driver::install();
+            } else {
+                intel_driver::check(true);
+            }
+        }),
+        overrides,
+    )
+}
+
+/// Windows' updates: how many wait, and a press installs them, or restarts
+/// when they need it.
+fn windows_updates_row(
+    state: &crate::services::windows_updates::State,
+    overrides: Option<FocusOverrides>,
+) -> AnyElement {
+    use crate::services::windows_updates::{self, Work};
+    let count = state.waiting.len();
+    let of = |text: SharedString, index: usize, count: usize| {
+        text.replace("{{n}}", &index.to_string())
+            .replace("{{total}}", &count.to_string())
+    };
+    let status = match &state.work {
+        Work::Checking => tr("own_checking", "Looking for updates\u{2026}").to_string(),
+        Work::Starting => tr("windows_starting", "Windows asks for your permission").to_string(),
+        Work::Running { installing: false, index, count } => of(
+            tr("windows_downloading", "Downloading {{n}} of {{total}}"),
+            *index,
+            *count,
+        ),
+        Work::Running { index, count, .. } => of(
+            tr("windows_installing", "Installing {{n}} of {{total}}"),
+            *index,
+            *count,
+        ),
+        Work::None if state.failed => {
+            tr("claw_failed", "Something went wrong; press to try again").to_string()
+        }
+        Work::None if count == 1 => format!(
+            "{} \u{b7} {}",
+            tr("windows_one", "1 update waits: press to install it"),
+            state.waiting[0]
+        ),
+        Work::None if count > 1 => tr("windows_some", "{{n}} updates wait: press to install them")
+            .replace("{{n}}", &count.to_string()),
+        Work::None if state.restart => {
+            tr("windows_restart", "Restart the device to finish: press for the power menu").to_string()
+        }
+        Work::None if state.optional > 0 => format!(
+            "{} \u{b7} {}",
+            tr("own_up_to_date", "Up to date"),
+            tr("windows_optional", "{{n}} optional, in Windows' page")
+                .replace("{{n}}", &state.optional.to_string())
+        ),
+        Work::None => tr("own_up_to_date", "Up to date").to_string(),
+    };
+    let restart = state.restart;
+    crate::big_picture::handheld::link_row(
+        WINDOWS_UPDATES,
+        "fe-windows-logo",
+        "Windows".into(),
+        status.into(),
+        Handler::new(move |_, cx| {
+            if count > 0 {
+                windows_updates::install();
+            } else if restart {
+                if let Some(root) = crate::big_picture::root() {
+                    root.update(cx, |root, cx| root.handheld_open_power(cx));
+                }
+            } else {
+                windows_updates::check(true);
+            }
+        }),
+        overrides,
+    )
+}
+
+/// How many things have an update, for the settings' list.
+pub fn updates_ready(cx: &App) -> usize {
+    use crate::services::{app_update, intel_driver, windows_updates};
+    [
+        matches!(app_update::phase(cx), app_update::Phase::Ready { .. }),
+        intel_driver::state().update_ready(),
+        !windows_updates::state().waiting.is_empty(),
+    ]
+    .into_iter()
+    .filter(|ready| *ready)
+    .count()
+}
+
+thread_local! {
+    static UPDATES_READY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// What has an update, for this frame.
+pub fn note_updates(cx: &App) {
+    UPDATES_READY.with(|ready| ready.set(updates_ready(cx)));
 }
 
 /// The focus overrides between the rows.

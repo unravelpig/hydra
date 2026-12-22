@@ -31,6 +31,8 @@ const GAMING_HOME_VALUE: &str = "GamingHomeApp";
 const HYDRA_KEY: &str = r"Software\HydraLauncher\GamingHome";
 const PREVIOUS_HOME_VALUE: &str = "PreviousGamingHomeApp";
 const PACKAGE_ROOT_VALUE: &str = "PackageRoot";
+/// The folder of the executable the package starts.
+const LOCATION_VALUE: &str = "Location";
 
 /// The fallback package root under the data folder.
 const DATA_ROOT_DIR: &str = "fse-home";
@@ -239,11 +241,49 @@ fn to_core(message: String) -> windows::core::Error {
     windows::core::Error::new(windows::Win32::Foundation::E_FAIL, message)
 }
 
+/// The folder of the executable the registered package starts (noted at the
+/// registration; before that note existed, the package's own folder).
+fn location() -> Option<PathBuf> {
+    hydra_value(LOCATION_VALUE)
+        .or_else(|| hydra_value(PACKAGE_ROOT_VALUE))
+        .map(PathBuf::from)
+}
+
+/// The registered package starts this very executable's folder.
+fn registered_here() -> bool {
+    let here = std::env::current_exe().ok();
+    match (location(), here.as_deref().and_then(Path::parent)) {
+        (Some(noted), Some(here)) => {
+            noted.to_string_lossy().trim_end_matches('\\').to_lowercase()
+                == here.to_string_lossy().trim_end_matches('\\').to_lowercase()
+        }
+        // no note: nothing says otherwise
+        _ => true,
+    }
+}
+
+/// Xbox mode is set to open Hydra from a folder that is no longer there.
+pub fn moved_away() -> bool {
+    let selected = matches!(in_apartment(find_registered), Ok(Some(registered))
+        if selected_home_app().is_some_and(|app| app == registered.app_id()));
+    selected
+        && !registered_here()
+        && location().is_some_and(|folder| {
+            let name = std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.file_name().map(|name| folder.join(name)));
+            !name.is_some_and(|exe| exe.exists())
+        })
+}
+
 pub fn status() -> Status {
     if !available() {
         return Status::Unsupported;
     }
     match in_apartment(find_registered) {
+        // another copy, or this one before its folder was moved: Xbox mode
+        // looks for Hydra there, not here
+        Ok(Some(_)) if !registered_here() => Status::NotRegistered,
         Ok(Some(registered)) => Status::Registered {
             selected: selected_home_app().is_some_and(|app| app == registered.app_id()),
         },
@@ -386,6 +426,11 @@ pub fn register(data_dir: &Path) -> Result<(), String> {
 
     let _developer_mode = hold_developer_mode()?;
     let previous_home = selected_home_app();
+    // Hydra's own id, when an earlier registration is replaced
+    let replaced = in_apartment(find_registered)
+        .ok()
+        .flatten()
+        .map(|old| old.app_id());
     let mut last_error = String::new();
     for root in roots {
         let manifest_path = match manifest::write(&root, &name, HOME_APP_PARAMETERS) {
@@ -415,6 +460,7 @@ pub fn register(data_dir: &Path) -> Result<(), String> {
                     let _ = set_hydra_value(PREVIOUS_HOME_VALUE, Some(previous));
                 }
                 let _ = set_hydra_value(PACKAGE_ROOT_VALUE, root.to_str());
+                let _ = set_hydra_value(LOCATION_VALUE, install_dir.to_str());
                 select_home_app(Some(&app_id))
                     .map_err(|e| format!("selecting the home app: {e}"))?;
                 log::info!("fse: registered {app_id} at {}", root.display());
@@ -427,7 +473,43 @@ pub fn register(data_dir: &Path) -> Result<(), String> {
             }
         }
     }
+    // the earlier registration may be gone by now: Xbox mode must not be left
+    // opening an app that isn't there
+    if replaced.is_some()
+        && selected_home_app() == replaced
+        && matches!(in_apartment(find_registered), Ok(None))
+        && let Err(e) = select_home_app(hydra_value(PREVIOUS_HOME_VALUE).as_deref())
+    {
+        log::warn!("fse: restoring the home app: {e}");
+    }
     Err(last_error)
+}
+
+/// Writes the package's files again when they are gone: replacing Hydra's
+/// folder by a newer one takes them away, and Windows still reads them from
+/// there.
+pub fn repair() {
+    if !registered_here() {
+        return;
+    }
+    let Some(root) = hydra_value(PACKAGE_ROOT_VALUE).map(PathBuf::from) else {
+        return;
+    };
+    if root.join(manifest::MANIFEST_FILE).exists() {
+        return;
+    }
+    let executable = std::env::current_exe().ok();
+    let Some(name) = executable
+        .as_deref()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+    else {
+        return;
+    };
+    match manifest::write(&root, name, HOME_APP_PARAMETERS) {
+        Ok(_) => log::info!("fse: package files restored at {}", root.display()),
+        Err(e) => log::warn!("fse: restoring {}: {e}", root.display()),
+    }
 }
 
 pub fn unregister() -> Result<(), String> {
@@ -450,6 +532,7 @@ pub fn unregister() -> Result<(), String> {
     }
     let _ = set_hydra_value(PREVIOUS_HOME_VALUE, None);
     let _ = set_hydra_value(PACKAGE_ROOT_VALUE, None);
+    let _ = set_hydra_value(LOCATION_VALUE, None);
     log::info!("fse: unregistered");
     Ok(())
 }

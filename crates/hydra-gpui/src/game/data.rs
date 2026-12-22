@@ -21,7 +21,21 @@ pub struct Stats {
 pub struct Hltb {
     pub title: String,
     pub duration: String,
+    /// The duration in hours (none for one given in minutes).
+    pub hours: Option<f64>,
     pub accuracy: String,
+}
+
+/// The hours of the service's durations: "27\u{bd} Hours" is 27.5, "45 Mins" none.
+pub fn hltb_hours(duration: &str) -> Option<f64> {
+    let (value, unit) = duration.trim().split_once(' ')?;
+    if !unit.starts_with("Hour") {
+        return None;
+    }
+    let digits: String = value.chars().take_while(char::is_ascii_digit).collect();
+    let half = if value.contains('\u{bd}') { 0.5 } else { 0. };
+    let hours = digits.parse::<f64>().unwrap_or(0.) + half;
+    (hours > 0.).then_some(hours)
 }
 
 #[derive(Clone)]
@@ -349,6 +363,7 @@ pub fn fetch_hltb(
                 Hltb {
                     title: field(c, "title"),
                     duration: format!("{value} {unit}"),
+                    hours: hltb_hours(&raw),
                     accuracy: if accuracy == "00" {
                         String::new()
                     } else {
@@ -675,4 +690,18 @@ fn public_achievements(
         (false, false) => a.hidden.cmp(&b.hidden),
     });
     list
+}
+
+#[cfg(test)]
+mod hltb_tests {
+    use super::hltb_hours;
+
+    #[test]
+    fn hours_only() {
+        assert_eq!(hltb_hours("27\u{bd} Hours"), Some(27.5));
+        assert_eq!(hltb_hours("60 Hours"), Some(60.));
+        assert_eq!(hltb_hours("\u{bd} Hours"), Some(0.5));
+        assert_eq!(hltb_hours("45 Mins"), None);
+        assert_eq!(hltb_hours("--"), None);
+    }
 }

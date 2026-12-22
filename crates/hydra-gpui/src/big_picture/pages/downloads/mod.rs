@@ -676,7 +676,6 @@ impl DownloadsPage {
         })
     }
 
-    /// The hero: the empty drop zone, or the active download.
     /// The handheld layout's hero: a card with the download's numbers and
     /// its two actions.
     fn render_hero_handheld(
@@ -868,6 +867,7 @@ impl DownloadsPage {
             .into_any_element()
     }
 
+    /// The hero: the empty drop zone, or the active download.
     fn render_hero(&mut self, active: Option<&LibraryGame>, window: &mut Window) -> AnyElement {
         if crate::big_picture::handheld::enabled() {
             return self.render_hero_handheld(active, window);

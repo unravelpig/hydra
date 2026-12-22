@@ -248,6 +248,7 @@ impl Input<'_> {
             focus.focus(window, cx);
             super::virtual_keyboard::request_open(focus.downgrade(), window);
         });
+        let tapped = open.clone();
         let mut item = FocusItem::new(self.focus_id)
             .primary(open.clone())
             .on_click(open);
@@ -260,6 +261,12 @@ impl Input<'_> {
         }
         let field = div()
             .id("input")
+            // a handheld: every tap brings the keyboard, also on the field
+            // that kept the focus when it was closed (the text keeps the
+            // press for itself: seen in the capture phase)
+            .when(!disabled && crate::big_picture::handheld::enabled(), |d| {
+                d.capture_any_mouse_down(move |_, window, cx| (tapped.0)(window, cx))
+            })
             .relative()
             .flex()
             .items_center()

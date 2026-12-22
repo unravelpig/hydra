@@ -13,8 +13,9 @@
 //!
 //! The mouse switches the input mode ([`pointer_activity`]).
 
+use std::cell::Cell;
 use std::collections::HashSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     App, AppContext, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, Pixels, Point, Window,
@@ -603,6 +604,22 @@ fn hold_button_changed(button: HoldButton, pressed: bool, window: &mut Window, c
     }
 }
 
+thread_local! {
+    /// When the player last pressed or pointed at anything.
+    static LAST_INPUT: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+fn note_input() {
+    LAST_INPUT.with(|last| last.set(Some(Instant::now())));
+}
+
+/// How long ago the player last did something here.
+pub fn since_last_input() -> Duration {
+    LAST_INPUT
+        .with(Cell::get)
+        .map_or(Duration::MAX, |last| last.elapsed())
+}
+
 /// An input from the gamepad crate. Call on the UI thread with the Big
 /// Picture window (`big_picture::input`).
 pub fn dispatch(input: NavInput, window: &mut Window, cx: &mut App) {
@@ -670,6 +687,7 @@ pub fn dispatch(input: NavInput, window: &mut Window, cx: &mut App) {
         // the store, which keeps them
         NavInput::ActiveGamepadChanged => with(|nav| reset_hold_sessions(&mut nav.input)),
         NavInput::AnyButtonPress => {
+            note_input();
             // any press switches to gamepad mode
             let mode_changed = with(|nav| {
                 let now = nav.now();
@@ -770,6 +788,7 @@ pub fn press_blur(window: &mut Window, cx: &mut App) {
 /// The pointer moved, pressed, scrolled or opened a menu: it can switch to
 /// mouse mode, and in mouse mode the focus follows the pointer.
 pub fn pointer_activity(position: Point<Pixels>, window: &mut Window) {
+    note_input();
     let target = focus_item_at(position);
     let recent = gamepad_recently_active();
     let entered = with(|nav| {

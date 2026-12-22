@@ -94,13 +94,15 @@ fn played_caption(game: &HomeGame) -> Option<SharedString> {
     })
 }
 
-/// The library's games by last session, newest first (the games never
-/// played are left out). The dates are ISO 8601 in UTC, so their text
+/// The library's installed games by last session, newest first (the games
+/// never played are left out). The dates are ISO 8601 in UTC, so their text
 /// sorts as they do.
 fn recent_games(library: &[LibraryGame]) -> Vec<HomeGame> {
     let mut played: Vec<(&str, &LibraryGame)> = library
         .iter()
         .filter(|game| !game.flag("isDeleted"))
+        // on this device: the rest is in the library
+        .filter(|game| hydra_bp_data::library_page::is_playable(game))
         .filter_map(|game| Some((game.str("lastTimePlayed")?, game)))
         .collect();
     played.sort_by(|a, b| b.0.cmp(a.0));
@@ -149,7 +151,6 @@ pub struct HomePage {
     weekly: Vec<HomeGame>,
     hot: Vec<HomeGame>,
     hard_platinums: Vec<HomeGame>,
-    /// Handhelds: the last played games, from the library every frame.
     /// Handhelds: the last game played, shown in the hero.
     last_played: Option<HomeGame>,
     /// Handhelds: the games played before it ("Continue Playing").
@@ -260,6 +261,25 @@ fn download_props(obj: &hydra_bp_data::Obj) -> DownloadGame {
     }
 }
 
+/// The store's rows of the last visit.
+struct Rows {
+    featured: Option<HomeGame>,
+    weekly: Vec<HomeGame>,
+    hot: Vec<HomeGame>,
+    hard_platinums: Vec<HomeGame>,
+}
+
+thread_local! {
+    static LAST_ROWS: std::cell::RefCell<Option<Rows>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The games a request brought; an empty answer (no network) keeps the row.
+fn keep(row: &mut Vec<HomeGame>, games: Vec<HomeGame>) {
+    if !games.is_empty() {
+        *row = games;
+    }
+}
+
 impl HomePage {
     pub fn new(this: WeakEntity<BigPicture>) -> Self {
         HomePage {
@@ -307,6 +327,14 @@ impl HomePage {
         }
         let this = self.this.clone();
         let generation = self.generation;
+        LAST_ROWS.with(|rows| {
+            *rows.borrow_mut() = Some(Rows {
+                featured: self.featured.take(),
+                weekly: std::mem::take(&mut self.weekly),
+                hot: std::mem::take(&mut self.hot),
+                hard_platinums: std::mem::take(&mut self.hard_platinums),
+            })
+        });
         *self = HomePage::new(this);
         self.generation = generation;
     }
@@ -316,23 +344,33 @@ impl HomePage {
         self.mounted = true;
         self.generation += 1;
         crate::big_picture::library::reload(cx);
+        // a handheld goes back and forth between the tabs: the rows of the
+        // last visit show at once, the new ones take their place
+        if crate::big_picture::handheld::enabled()
+            && let Some(rows) = LAST_ROWS.with(|rows| rows.borrow_mut().take())
+        {
+            self.featured = rows.featured;
+            self.weekly = rows.weekly;
+            self.hot = rows.hot;
+            self.hard_platinums = rows.hard_platinums;
+        }
         self.fetch("bp-home-featured", data::fetch_featured, |page, game| {
-            page.featured = game
+            page.featured = game.or(page.featured.take())
         });
         self.fetch(
             "bp-home-weekly",
             || data::fetch_category(CatalogueCategory::Weekly),
-            |page, games| page.weekly = games,
+            |page, games| keep(&mut page.weekly, games),
         );
         self.fetch(
             "bp-home-hot",
             || data::fetch_category(CatalogueCategory::Hot),
-            |page, games| page.hot = games,
+            |page, games| keep(&mut page.hot, games),
         );
         self.fetch(
             "bp-home-hard-platinums",
             || data::fetch_category(CatalogueCategory::Achievements),
-            |page, games| page.hard_platinums = games,
+            |page, games| keep(&mut page.hard_platinums, games),
         );
     }
 
@@ -689,7 +727,9 @@ impl HomePage {
             }
             // handhelds: "Continue Playing" just under the bar, the next row
             // showing only its top
+            // (with the pad: the page does not move under a finger)
             if crate::big_picture::handheld::enabled()
+                && nav::input_mode() == hydra_bp_nav::input_mode::InputMode::Gamepad
                 && focus
                     .as_deref()
                     .is_some_and(|id| id.starts_with("home-recent-game-"))

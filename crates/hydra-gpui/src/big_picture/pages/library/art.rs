@@ -17,6 +17,33 @@ use image::{DynamicImage, RgbaImage};
 
 /// Pictures kept although no frame used them lately.
 const KEEP: usize = 200;
+/// The same on a handheld, whose pages go back and forth and hold more
+/// covers each.
+const KEEP_HANDHELD: usize = 420;
+
+fn keep() -> usize {
+    if crate::big_picture::handheld::enabled() {
+        KEEP_HANDHELD
+    } else {
+        KEEP
+    }
+}
+
+/// The last frame that asked for each picture still waiting for a worker,
+/// and the frame now: a picture no page asks for any more gives up its turn
+/// instead of holding back the ones on screen.
+static WAITING: std::sync::Mutex<Option<HashMap<String, u64>>> = std::sync::Mutex::new(None);
+static FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// How many frames a picture may go unasked for (a page's first frames ask
+/// for them unevenly).
+const LEFT_AFTER: u64 = 6;
+
+fn waiting<R>(f: impl FnOnce(&mut HashMap<String, u64>) -> R) -> R {
+    f(WAITING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new))
+}
 
 /// What a job made: the picture, and its dominant color when asked for.
 pub struct Made {
@@ -72,6 +99,16 @@ impl Art {
 struct Entry {
     art: Art,
     used: u64,
+    /// A failed picture is asked for again after a while (the network comes
+    /// and goes): when, and how many times it failed.
+    retry_at: Option<std::time::Instant>,
+    failures: u32,
+}
+
+/// The wait before a failed picture is asked for again: 10 seconds, then
+/// four times as long each time, up to 10 minutes.
+fn retry_delay(failures: u32) -> std::time::Duration {
+    std::time::Duration::from_secs((10u64 << (2 * failures.saturating_sub(1).min(4))).min(600))
 }
 
 #[derive(Default)]
@@ -96,7 +133,11 @@ pub fn in_flight() -> usize {
 
 /// A page starts drawing (the pictures it asks for now are in use).
 pub fn begin_frame() {
-    STORE.with(|store| store.borrow_mut().frame += 1);
+    STORE.with(|store| {
+        let mut store = store.borrow_mut();
+        store.frame += 1;
+        FRAME.store(store.frame, std::sync::atomic::Ordering::Relaxed);
+    });
 }
 
 /// Evict the least recently used pictures past `KEEP` and free the atlas
@@ -105,7 +146,7 @@ pub fn end_frame(window: &mut Window) {
     let to_drop = STORE.with(|store| {
         let mut store = store.borrow_mut();
         let frame = store.frame;
-        if store.entries.len() > KEEP {
+        if store.entries.len() > keep() {
             let mut idle: Vec<(u64, String)> = store
                 .entries
                 .iter()
@@ -113,7 +154,7 @@ pub fn end_frame(window: &mut Window) {
                 .map(|(key, entry)| (entry.used, key.clone()))
                 .collect();
             idle.sort();
-            let excess = store.entries.len() - KEEP;
+            let excess = store.entries.len() - keep();
             for (_, key) in idle.into_iter().take(excess) {
                 if let Some(Entry {
                     art: Art::Ready { image, .. },
@@ -155,7 +196,20 @@ pub fn art(
         match store.entries.get_mut(key) {
             Some(entry) => {
                 entry.used = frame;
-                Some(entry.art.clone())
+                if matches!(entry.art, Art::Loading) {
+                    waiting(|waiting| {
+                        if let Some(asked) = waiting.get_mut(key) {
+                            *asked = frame;
+                        }
+                    });
+                }
+                // (it stays failed on screen meanwhile)
+                if entry.retry_at.is_some_and(|at| at <= std::time::Instant::now()) {
+                    entry.retry_at = None;
+                    None
+                } else {
+                    Some(entry.art.clone())
+                }
             }
             None => {
                 store.entries.insert(
@@ -163,6 +217,8 @@ pub fn art(
                     Entry {
                         art: Art::Loading,
                         used: frame,
+                        retry_at: None,
+                        failures: 0,
                     },
                 );
                 None
@@ -174,7 +230,25 @@ pub fn art(
     }
     let key = key.to_string();
     IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let frame = STORE.with(|store| store.borrow().frame);
+    waiting(|waiting| waiting.insert(key.clone(), frame));
     crate::app::loader().run(move |http| {
+        let asked = waiting(|waiting| waiting.remove(&key)).unwrap_or(0);
+        let now = FRAME.load(std::sync::atomic::Ordering::Relaxed);
+        if asked + LEFT_AFTER < now {
+            // its page is gone: asked for again, it starts again
+            crate::ui_thread::invoke(move |_| {
+                IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                STORE.with(|store| {
+                    let mut store = store.borrow_mut();
+                    if store.entries.get(&key).is_some_and(|e| matches!(e.art, Art::Loading)) {
+                        store.entries.remove(&key);
+                    }
+                });
+                redraw_for_missing();
+            });
+            return;
+        }
         let made = job(http);
         crate::ui_thread::invoke(move |cx| {
             IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
@@ -189,10 +263,25 @@ pub fn art(
             STORE.with(|store| {
                 let mut store = store.borrow_mut();
                 let used = store.frame;
+                let failures = if art.is_failed() {
+                    store.entries.get(&key).map_or(0, |entry| entry.failures) + 1
+                } else {
+                    0
+                };
+                let retry_at = (failures > 0)
+                    .then(|| std::time::Instant::now() + retry_delay(failures));
                 if let Some(Entry {
                     art: Art::Ready { image, .. },
                     ..
-                }) = store.entries.insert(key, Entry { art, used })
+                }) = store.entries.insert(
+                    key,
+                    Entry {
+                        art,
+                        used,
+                        retry_at,
+                        failures,
+                    },
+                )
                 {
                     store.to_drop.push(image);
                 }
@@ -203,6 +292,15 @@ pub fn art(
         });
     });
     Art::Loading
+}
+
+/// A page that asked for a picture just as it was let go draws again.
+fn redraw_for_missing() {
+    crate::ui_thread::invoke(|cx| {
+        if let Some(root) = crate::big_picture::root() {
+            root.update(cx, |_, cx| cx.notify());
+        }
+    });
 }
 
 /// The picture at `url` (an `http` address, a `local:` path or a file path)

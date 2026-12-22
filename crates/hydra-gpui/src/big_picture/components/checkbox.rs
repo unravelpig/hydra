@@ -81,7 +81,72 @@ impl Checkbox {
         self
     }
 
+    /// The handheld layout's: a row to tap, with a switch at its end.
+    fn render_row(self) -> AnyElement {
+        let checked = self.checked;
+        let visible = nav::is_focus_visible(&self.focus_id);
+        let id = self.focus_id.clone();
+        crate::big_picture::handheld::hints::toggles(&id);
+        let mut item = FocusItem::new(id.clone())
+            .label(self.label.as_ref().map(|l| l.to_string()).unwrap_or_default())
+            .navigation_state(if self.disabled {
+                NavigationNodeState::Disabled
+            } else {
+                NavigationNodeState::Active
+            });
+        if let Some(overrides) = self.navigation_overrides {
+            item = item.navigation_overrides(overrides);
+        }
+        if let (false, Some(on_change)) = (self.disabled, self.on_change.clone()) {
+            item = item.on_click(Handler::new(move |window, cx| on_change(!checked, window, cx)));
+        }
+        let row = div()
+            .id(SharedString::from(id))
+            .relative()
+            .flex()
+            .items_center()
+            .gap(px(theme::spacing(5.)))
+            .map(|d| match self.width {
+                Some(w) => d.w(px(w)),
+                None => d.w_full(),
+            })
+            .min_h(px(52.))
+            .px(px(14.))
+            .py(px(9.))
+            .rounded(px(14.))
+            .when(visible, |d| d.bg(theme::white(0.07)))
+            .when(self.disabled, |d| d.opacity(0.5))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.))
+                    .children(self.label.map(|label| {
+                        div()
+                            .text_size(px(16.))
+                            .line_height(px(21.))
+                            .text_color(theme::white(0.95))
+                            .child(label)
+                    }))
+                    .children(self.secondary_text.map(|text| {
+                        div()
+                            .text_size(px(14.))
+                            .line_height(px(19.))
+                            .text_color(theme::white(0.58))
+                            .child(text)
+                    })),
+            )
+            .child(crate::big_picture::handheld::switch(checked))
+            .when(visible, |d| d.child(outline(2., 0., 14., theme::white(1.))));
+        item.wrap(row).into_any_element()
+    }
+
     pub fn render(self) -> AnyElement {
+        if self.block && self.label.is_some() && crate::big_picture::handheld::enabled() {
+            return self.render_row();
+        }
         let pointer = nav::pointer_events() && !self.disabled;
         let focus_visible = nav::is_focus_visible(&self.focus_id);
         let checked = self.checked;

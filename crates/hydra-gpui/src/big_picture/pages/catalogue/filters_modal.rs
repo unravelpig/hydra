@@ -708,7 +708,11 @@ impl CataloguePage {
                 input: Input {
                     state,
                     focus_id: input_focus_id(displayed),
-                    placeholder: format!("Search {}", displayed.label().to_lowercase()).into(),
+                    placeholder: if crate::big_picture::handheld::enabled() {
+                        crate::app::tr_or("big_picture.hint_search", "Search")
+                    } else {
+                        format!("Search {}", displayed.label().to_lowercase()).into()
+                    },
                     icon_left: Some("magnifying-glass"),
                     navigation_overrides: None,
                     collapsed: false,

@@ -12,8 +12,9 @@ const INTERVAL: Duration = Duration::from_secs(5);
 
 static STATUS: Mutex<Option<Status>> = Mutex::new(None);
 static STARTED: AtomicBool = AtomicBool::new(false);
-/// The status bar drew since the last read: nothing is read while Big
-/// Picture is closed.
+/// The status bar is there to be read for: set as it draws, and kept by
+/// [`run`] while Big Picture is open and no game runs. Nothing is read
+/// otherwise.
 static ASKED: AtomicBool = AtomicBool::new(false);
 
 /// The last status read (the first call starts the reads and answers with
@@ -25,6 +26,7 @@ pub fn get() -> Status {
             .name("system-status".into())
             .spawn(run)
             .ok();
+        crate::ui_thread::invoke(crate::big_picture::read_ahead);
     }
     STATUS
         .lock()
@@ -58,6 +60,14 @@ fn run() {
                     }
                 });
             }
+            // a still screen draws nothing: the next read is asked for here
+            crate::ui_thread::invoke(|_| {
+                if crate::big_picture::root().is_some()
+                    && crate::services::games::running_keys().is_empty()
+                {
+                    ASKED.store(true, Ordering::Relaxed);
+                }
+            });
         }
         std::thread::sleep(INTERVAL);
     }

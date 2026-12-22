@@ -27,6 +27,8 @@ use crate::images::{ImageCache, Recipe};
 use crate::theme::hex;
 
 const DROPDOWN_OFFSET: f32 = 16.;
+/// The handheld layout's "mark all as read".
+const MARK_ALL_ID: &str = "sidebar-notifications-mark-all";
 const DROPDOWN_REGION_ID: &str = "sidebar-notifications-dropdown-region";
 const LAYER_ID: &str = "navigation-layer-sidebar-notifications";
 const SCROLL_ID: &str = "sidebar-notifications-dropdown-scroll";
@@ -560,6 +562,59 @@ impl BigPicture {
         }
     }
 
+    /// Marks every notification read, here and on the account.
+    fn notifications_mark_all_read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mark = |item: &mut Value| {
+            if let Some(map) = item.as_object_mut() {
+                map.insert("isRead".into(), Value::Bool(true));
+            }
+        };
+        let db = crate::app::db();
+        for (id, mut stored) in db
+            .entries::<Value>(hydra_db::keys::LOCAL_NOTIFICATIONS)
+            .unwrap_or_default()
+        {
+            mark(&mut stored);
+            let _ = db.put_in(hydra_db::keys::LOCAL_NOTIFICATIONS, &id, &stored);
+        }
+        let state = &mut self.sidebar.notifications;
+        state.local.iter_mut().for_each(mark);
+        state.api.iter_mut().for_each(mark);
+        state.api_unread = 0;
+        state.unread_overrides.clear();
+        // the button goes: the focus to the first notification
+        if let Some(first) = self.sidebar.notifications.merged().first() {
+            nav::set_focus(&first.item_focus_id(), window);
+        }
+        cx.notify();
+        let api = crate::app::api();
+        if !api.is_logged_in() {
+            return;
+        }
+        crate::ui_thread::spawn(
+            "bp-notifications-read-all",
+            move || {
+                api.patch(
+                    "/profile/notifications/all/read",
+                    &Value::Null,
+                    Options::default(),
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            },
+            |result, cx| {
+                if let Err(error) = result {
+                    log::error!("big picture: marking every notification read: {error}");
+                    crate::big_picture::components::toast::show_error(
+                        crate::app::tr("notifications_page.failed_to_mark_as_read").to_string(),
+                        Default::default(),
+                        cx,
+                    );
+                }
+            },
+        );
+    }
+
     /// Marks a notification read.
     fn notifications_mark_read(&mut self, n: &Merged, cx: &mut Context<Self>) {
         let id = n.id();
@@ -879,6 +934,10 @@ impl BigPicture {
             (left, top, max_height)
         };
         let initial = merged.first().map(|n| n.item_focus_id());
+        // the handheld layout: every notification read at once
+        let mark_all_shown = crate::big_picture::handheld::enabled()
+            && self.sidebar.notifications.unread_count() > 0
+            && !merged.is_empty();
         let close = {
             let this = this.clone();
             Handler::new(move |window, cx| {
@@ -1155,7 +1214,14 @@ impl BigPicture {
                                 .on_click(open_item)
                                 .navigation_overrides(
                                     FocusOverrides::new()
-                                        .with(FocusDirection::Up, item_target(previous, false))
+                                        .with(
+                                            FocusDirection::Up,
+                                            if index == 0 && mark_all_shown {
+                                                FocusOverrideTarget::item(MARK_ALL_ID)
+                                            } else {
+                                                item_target(previous, false)
+                                            },
+                                        )
                                         .with(FocusDirection::Down, item_target(next, false))
                                         .with(
                                             FocusDirection::Right,
@@ -1231,6 +1297,62 @@ impl BigPicture {
                                     )
                                 }),
                         )
+                        .children(mark_all_shown.then(|| {
+                            let this = this.clone();
+                            let run = Handler::new(move |window, cx| {
+                                let _ = this.update(cx, |root, cx| {
+                                    root.notifications_mark_all_read(window, cx)
+                                });
+                            });
+                            let visible = nav::is_focus_visible(MARK_ALL_ID);
+                            div().flex_1().flex().justify_end().pr(px(12.)).child(
+                                FocusItem::new(MARK_ALL_ID)
+                                    .primary(run.clone())
+                                    .on_click(run)
+                                    .navigation_overrides(
+                                        FocusOverrides::new()
+                                            .with(FocusDirection::Up, FocusOverrideTarget::Block)
+                                            .with(FocusDirection::Left, FocusOverrideTarget::Block)
+                                            .with(FocusDirection::Right, FocusOverrideTarget::Block)
+                                            .with(
+                                                FocusDirection::Down,
+                                                match merged.first() {
+                                                    Some(n) => FocusOverrideTarget::item(
+                                                        n.item_focus_id(),
+                                                    ),
+                                                    None => FocusOverrideTarget::Block,
+                                                },
+                                            ),
+                                    )
+                                    .wrap(
+                                        div()
+                                            .id(MARK_ALL_ID)
+                                            .relative()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(8.))
+                                            .h(px(36.))
+                                            .px(px(14.))
+                                            .rounded_full()
+                                            .bg(white(0.1))
+                                            .text_size(px(14.))
+                                            .text_color(white(0.9))
+                                            .whitespace_nowrap()
+                                            .child(icon("check-circle", 18., white(0.9)))
+                                            .child(crate::app::tr(
+                                                "notifications_page.mark_all_as_read",
+                                            ))
+                                            .when(visible, |d| {
+                                                d.child(crate::big_picture::components::outline(
+                                                    2.,
+                                                    2.,
+                                                    18.,
+                                                    white(1.),
+                                                ))
+                                            }),
+                                    ),
+                            )
+                        }))
                         .child({
                             let close = close.clone();
                             div()

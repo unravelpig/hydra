@@ -743,17 +743,15 @@ impl LibraryPage {
             } else {
                 (2, 16.)
             }
+        } else if viewport_w >= 1280. && crate::big_picture::handheld::enabled() {
+            // a handheld's screen is close to the eyes: more per row
+            (crate::big_picture::handheld::cover_columns(grid_w, 18.), 18.)
         } else if viewport_w >= 2560. {
             (6usize, 32.)
         } else if viewport_w >= 1920. {
             (5, 32.)
         } else if viewport_w >= 1280. {
-            // a handheld's screen is close to the eyes: one more per row
-            if crate::big_picture::handheld::enabled() {
-                (6, 18.)
-            } else {
-                (4, 32.)
-            }
+            (4, 32.)
         } else {
             let gap = if viewport_w <= 720. { 16. } else { 24. };
             (

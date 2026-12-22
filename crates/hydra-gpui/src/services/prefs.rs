@@ -239,6 +239,7 @@ fn pin_wine_prefixes(db: &hydra_db::Db, old: &Map<String, Value>) {
 /// (test data copies only), e.g. `{"classicsUseHeroLayout":true}`.
 pub fn dev_seed() {
     dev_seed_games();
+    dev_seed_notifications();
     let Some(patch) = std::env::var("HYDRA_DEV_PREFS")
         .ok()
         .and_then(|v| serde_json::from_str::<Map<String, Value>>(&v).ok())
@@ -275,5 +276,31 @@ fn dev_seed_games() {
         if let Some(download) = download {
             let _ = app::db().put_in(keys::DOWNLOADS, &key, &download);
         }
+    }
+}
+
+/// `HYDRA_DEV_NOTIFICATIONS=<n>`: that many unread notifications (test data
+/// copies only).
+fn dev_seed_notifications() {
+    let count = std::env::var("HYDRA_DEV_NOTIFICATIONS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(0);
+    for n in 1..=count {
+        let id = format!("dev-{n}");
+        let _ = app::db().put_in(
+            keys::LOCAL_NOTIFICATIONS,
+            &id,
+            &serde_json::json!({
+                "id": id,
+                "type": "DOWNLOAD_COMPLETE",
+                "title": format!("Notification {n}"),
+                "description": "For looking at the list",
+                "pictureUrl": null,
+                "url": null,
+                "isRead": false,
+                "createdAt": chrono::Utc::now().to_rfc3339(),
+            }),
+        );
     }
 }

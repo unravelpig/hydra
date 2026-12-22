@@ -2,9 +2,10 @@
 //! (LB / RB step them), in place of the sidebar, and the profile at the
 //! end of the header.
 //!
-//! The bumpers step the tabs on the main pages only, and only while nothing
-//! is open over the page; the pages' own tab rows (the library's, the
-//! settings') move to the triggers, see [`inner_tab_buttons`].
+//! The bumpers step the tabs from any page (on a page under a main one, from
+//! the main page it was opened from), while nothing is open over it;
+//! the pages' own tab rows (the library's, the settings') move to the
+//! triggers, see [`inner_tab_buttons`].
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -116,10 +117,12 @@ impl BigPicture {
         }
         // under a main page (a game's page...), the steps start from the
         // main page last shown
-        let index = tab_index(self.pathname())
-            .unwrap_or_else(|| LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
-        let next = index as isize + delta;
-        if next < 0 || next as usize >= TABS.len() {
+        let here = tab_index(self.pathname());
+        let index =
+            here.unwrap_or_else(|| LAST_TAB.load(std::sync::atomic::Ordering::Relaxed));
+        // (past either end: back to that main page, when it isn't shown)
+        let next = (index as isize + delta).clamp(0, TABS.len() as isize - 1);
+        if here == Some(next as usize) {
             return;
         }
         nav::audio::play(nav::audio::Cue::Scroll);
@@ -182,10 +185,11 @@ impl BigPicture {
         }
         // Y: the search, where the focused item has no use for Y
         {
+            let search = this.clone();
             nav::input::listen(
                 "handheld-search",
                 Listen::Button(PadButton::Y),
-                Handler::new(move |window, _| {
+                Handler::new(move |window, cx| {
                     let free = nav::current_focus_id()
                         .as_deref()
                         .map(nav::item_actions_meta)
@@ -198,6 +202,7 @@ impl BigPicture {
                             crate::big_picture::layout::header::HEADER_SEARCH_INPUT_ID,
                             window,
                         );
+                        let _ = search.update(cx, |root, cx| root.store_search_open(window, cx));
                     }
                 }),
             );
@@ -327,7 +332,6 @@ impl BigPicture {
         let badge = |label: &'static str| {
             div()
                 .flex_none()
-                .opacity(if active.is_some() { 1. } else { 0.35 })
                 .child(crate::big_picture::handheld::outline_badge(label))
         };
         div()

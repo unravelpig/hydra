@@ -244,7 +244,14 @@ fn content(
             view.label = None;
         }
         let mut second = if in_library {
-            let (label, icon) = if play_first {
+            // the game is open behind Hydra: a second start is not wanted
+            let running = play_first
+                .then_some(props.library_game)
+                .flatten()
+                .filter(|g| crate::services::games::is_running_now(g.id()));
+            let (label, icon) = if running.is_some() {
+                ("Close Game", "x-circle")
+            } else if play_first {
                 ("Continue", "play-fill")
             } else if has_executable {
                 ("Launch Game", "play-fill")
@@ -256,7 +263,16 @@ fn content(
                 .variant(Variant::Primary)
                 .icon(icon, 24.)
                 .navigation_overrides(second_overrides)
-                .on_click(props.on_download_or_play.clone())
+                .on_click(match running {
+                    Some(game) => {
+                        let (shop, object_id) =
+                            (game.shop().to_string(), game.object_id().to_string());
+                        Handler::new(move |_, _| {
+                            crate::services::games::close(&shop, &object_id);
+                        })
+                    }
+                    None => props.on_download_or_play.clone(),
+                })
         } else {
             Button::new(ADD_TO_LIBRARY_ID, exact("Add to Library"))
                 .size(Size::Large)
@@ -366,51 +382,54 @@ fn content(
         .into_any_element()
 }
 
+/// How long an unanswered question about a game's length waits before it is
+/// asked again (a handheld that has just woken up has no network yet).
+const STORY_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// What is known of a game's length.
+#[derive(Clone, Copy)]
+enum Story {
+    Asked,
+    /// The answer (`None`: the service does not know).
+    Known(Option<f64>),
+    Failed(std::time::Instant),
+}
+
 thread_local! {
-    /// HowLongToBeat's main story hours by game id (`None`: asked, not
-    /// answered yet or unknown), asked once a game.
-    static STORY_HOURS: std::cell::RefCell<std::collections::HashMap<String, Option<f64>>> =
+    /// HowLongToBeat's main story hours by game id, asked once a game.
+    static STORY_HOURS: std::cell::RefCell<std::collections::HashMap<String, Story>> =
         std::cell::RefCell::new(Default::default());
 }
 
 /// The usual length of the game's story, asked in the background the first
 /// time (the hero redraws when the answer comes).
 fn story_hours(id: &str) -> Option<f64> {
-    if let Some(known) = STORY_HOURS.with(|hours| hours.borrow().get(id).copied()) {
-        return known;
+    match STORY_HOURS.with(|hours| hours.borrow().get(id).copied()) {
+        Some(Story::Known(hours)) => return hours,
+        Some(Story::Asked) => return None,
+        Some(Story::Failed(at)) if at.elapsed() < STORY_RETRY => return None,
+        _ => {}
     }
-    STORY_HOURS.with(|hours| hours.borrow_mut().insert(id.to_string(), None));
-    let Some((shop, object_id)) = id.split_once(':') else {
-        return None;
-    };
-    let (id, path) = (
-        id.to_string(),
-        format!("/games/{shop}/{object_id}/how-long-to-beat"),
-    );
+    let (shop, object_id) = id.split_once(':')?;
+    let path = format!("/games/{shop}/{object_id}/how-long-to-beat");
+    let id = id.to_string();
+    STORY_HOURS.with(|hours| hours.borrow_mut().insert(id.clone(), Story::Asked));
     let api = crate::app::core().api.clone();
     crate::ui_thread::spawn(
         "home-hero-hltb",
         move || {
-            let hours = api
-                .get(&path, &[], hydra_core::api::Options::public())
-                .ok()
-                .and_then(|list| {
-                    let first = list.as_array()?.first()?.clone();
-                    let duration = first.get("duration")?.as_str()?.to_string();
-                    let mut parts = duration.split(' ');
-                    let word = parts.next()?;
-                    // minutes round to no hours: nothing to compare with
-                    if parts.next() != Some("Hours") {
-                        return None;
-                    }
-                    let digits: String = word.chars().take_while(char::is_ascii_digit).collect();
-                    let hours: f64 = digits.parse().ok()?;
-                    Some(if word.contains('½') { hours + 0.5 } else { hours })
-                });
-            (id, hours)
+            let story = match api.get(&path, &[], hydra_core::api::Options::public()) {
+                Ok(list) => Story::Known(
+                    list.as_array()
+                        .and_then(|list| list.first()?.get("duration")?.as_str())
+                        .and_then(crate::game::data::hltb_hours),
+                ),
+                Err(_) => Story::Failed(std::time::Instant::now()),
+            };
+            (id, story)
         },
-        |(id, hours), cx| {
-            STORY_HOURS.with(|known| known.borrow_mut().insert(id, hours));
+        |(id, story), cx| {
+            STORY_HOURS.with(|known| known.borrow_mut().insert(id, story));
             if let Some(root) = crate::big_picture::root() {
                 root.update(cx, |_, cx| cx.notify());
             }
@@ -422,7 +441,7 @@ fn story_hours(id: &str) -> Option<f64> {
 /// The player's numbers for a game of their library: their time, the
 /// story's usual length, their achievements, the cloud save.
 fn stat_cards(game: &LibraryGame) -> Vec<AnyElement> {
-    use crate::big_picture::pages::game::hero::{line, stat_card_sized};
+    use crate::big_picture::pages::game::hero::{line, stat_card_sized, story_label};
     let mut cards = Vec::new();
     let played_ms = game.displayed_play_time();
     let played_hours = played_ms / 3_600_000.;
@@ -456,12 +475,12 @@ fn stat_cards(game: &LibraryGame) -> Vec<AnyElement> {
         false,
         true,
     ));
-    if let Some(story) = story_hours(game.id()).filter(|h| *h > 0.) {
+    if let Some(story) = story_hours(game.id()) {
         let left = (story - played_hours).ceil();
         cards.push(stat_card_sized(
             "flag",
             "HowLongToBeat".into(),
-            format!("{story:.0} h"),
+            story_label(story),
             line("game_card_story", "the story", ""),
             Some((played_hours / story) as f32),
             if left > 0. {

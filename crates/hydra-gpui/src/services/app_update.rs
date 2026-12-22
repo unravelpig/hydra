@@ -52,6 +52,10 @@ pub enum Phase {
     },
 }
 
+pub fn phase(cx: &App) -> Phase {
+    entity(cx).map_or(Phase::Hidden, |e| e.read(cx).phase.clone())
+}
+
 pub struct AppUpdate {
     pub phase: Phase,
     /// When the phase last changed.
@@ -83,6 +87,10 @@ fn set_phase(phase: Phase, cx: &mut App) {
     if let Some(entity) = entity(cx) {
         entity.update(cx, |u, cx| u.set(phase, cx));
     }
+    // (its settings page shows it)
+    if let Some(root) = crate::big_picture::root() {
+        root.update(cx, |_, cx| cx.notify());
+    }
 }
 
 /// What the quit needs to install, filled once an update is staged.
@@ -99,6 +107,8 @@ static RESTART: AtomicBool = AtomicBool::new(false);
 /// The restart happens while Hydra is in the tray: the new build starts
 /// there too (`--hidden`).
 static RESTART_HIDDEN: AtomicBool = AtomicBool::new(false);
+/// The restart was asked for from Big Picture: the new build opens there.
+static RESTART_BIG_PICTURE: AtomicBool = AtomicBool::new(false);
 /// The tray's idle restart is being watched for.
 static IDLE_WATCH: AtomicBool = AtomicBool::new(false);
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -415,11 +425,17 @@ pub const OFFICIAL_UPDATES_OFF_PREF: &str = "officialUpdatesOff";
 
 /// Whether the official updates are off.
 pub fn official_off() -> bool {
-    app::preferences()
+    let off = app::preferences()
         .get(OFFICIAL_UPDATES_OFF_PREF)
         .and_then(serde_json::Value::as_bool)
-        .unwrap_or(option_env!("HYDRA_OFFICIAL_UPDATES_OFF") == Some("1"))
+        .unwrap_or(option_env!("HYDRA_OFFICIAL_UPDATES_OFF") == Some("1"));
+    OFFICIAL_OFF.store(off, Ordering::Relaxed);
+    off
 }
+
+/// [`official_off`] as last read: the quit asks after the preferences'
+/// database is closed.
+static OFFICIAL_OFF: AtomicBool = AtomicBool::new(false);
 
 /// Turns the official updates off (an update already downloaded is dropped)
 /// or back on (checked right away).
@@ -427,6 +443,7 @@ pub fn set_official_off(off: bool, cx: &mut App) {
     let mut patch = serde_json::Map::new();
     patch.insert(OFFICIAL_UPDATES_OFF_PREF.into(), serde_json::Value::Bool(off));
     crate::services::prefs::update(patch, cx);
+    OFFICIAL_OFF.store(off, Ordering::Relaxed);
     if off {
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
         if let Some(dir) = UPDATER_DIR.get() {
@@ -589,6 +606,11 @@ fn run(config: Config, early_access: bool, dir: PathBuf, current: String) {
     let staged = hydra_update::download::download(&client, &release, &dir, &mut progress, &cancel)
         .and_then(|path| hydra_update::stage::stage(&dir, &release, &path, &target));
     match staged {
+        // turned off while it downloaded: nothing stays ready to install
+        Ok(_) if official_off() => {
+            hydra_update::stage::clear(&dir);
+            ui_thread::invoke(|cx| set_phase(Phase::Hidden, cx));
+        }
         Ok(staged) => {
             *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending {
                 updater_dir: dir,
@@ -661,6 +683,7 @@ pub fn restart(cx: &mut App) {
         return;
     }
     RESTART.store(true, Ordering::SeqCst);
+    RESTART_BIG_PICTURE.store(crate::big_picture::is_open(), Ordering::SeqCst);
     super::main_window::quit(cx);
 }
 
@@ -778,7 +801,7 @@ pub fn on_exit() {
     if hydra_core::test_mode::block("update install on quit") {
         return;
     }
-    if official_off() {
+    if OFFICIAL_OFF.load(Ordering::Relaxed) {
         return;
     }
     let current = hydra_core::config::app_version();
@@ -817,6 +840,8 @@ pub fn on_exit() {
         RESTART_HIDDEN.load(Ordering::SeqCst) && super::main_window::in_tray_for().is_some();
     let args = if hidden {
         vec!["--hidden".to_string()]
+    } else if RESTART_BIG_PICTURE.load(Ordering::SeqCst) {
+        vec![hydra_core::big_picture::BIG_PICTURE_ARGUMENT.to_string()]
     } else {
         Vec::new()
     };

@@ -21,23 +21,11 @@ use crate::big_picture::theme;
 
 /// The hero's height.
 pub const HERO_HEIGHT: f32 = 600.;
-/// On a handheld the hero is shorter: the grid starts on the first screen.
-const HANDHELD_HERO_HEIGHT: f32 = 430.;
-
-/// The logo's box height for the current layout.
-fn logo_height() -> f32 {
-    if crate::big_picture::handheld::enabled() {
-        110.
-    } else {
-        210.
-    }
-}
 
 /// The hero's height for the current layout.
 pub fn height() -> f32 {
     if crate::big_picture::handheld::enabled() {
         // no hero there (Home has it): the room the top bar takes
-        let _ = HANDHELD_HERO_HEIGHT;
         theme::HEADER_HEIGHT + 20.
     } else {
         HERO_HEIGHT
@@ -500,7 +488,7 @@ fn content(
     let logo = (!logo_src.is_empty()).then(|| {
         let (w, h) = (
             (337. * scale).round() as u32,
-            (logo_height() * scale).round() as u32,
+            (210. * scale).round() as u32,
         );
         art::picture(
             &format!("bp-hero-logo:{w}x{h}:{logo_src}"),
@@ -515,7 +503,7 @@ fn content(
         .items_center()
         .justify_start()
         .w(px(337.))
-        .h(px(logo_height()))
+        .h(px(210.))
         .flex_none()
         .map(|d| match logo.as_ref().and_then(|art| art.ready()) {
             Some((image, (w, h))) => d.child(

@@ -96,6 +96,30 @@ pub fn root() -> Option<Entity<app::BigPicture>> {
     OPEN.with(|o| o.borrow().as_ref().map(|open| open.root.clone()))
 }
 
+/// What a handheld's pages need, read ahead of them: the device's settings
+/// at once, then, with Home drawn, the store's first page and the updates.
+pub fn read_ahead(cx: &mut App) {
+    pages::settings::read_system(cx);
+    cx.spawn(async move |cx| {
+        cx.background_executor()
+            .timer(std::time::Duration::from_secs(4))
+            .await;
+        cx.update(|cx| {
+            let Some(window) = window() else { return };
+            let width = window
+                .update(cx, |_, window, _| f32::from(window.viewport_size().width))
+                .unwrap_or(1280.);
+            pages::catalogue::prefetch(width);
+        });
+        cx.background_executor()
+            .timer(std::time::Duration::from_secs(20))
+            .await;
+        crate::services::intel_driver::check(false);
+        crate::services::windows_updates::check(false);
+    })
+    .detach();
+}
+
 /// Big Picture opens at startup: `--big-picture`, the
 /// `launchInBigPicture` preference, or Windows' Xbox mode being on.
 pub fn launches_at_startup(args: &crate::Args) -> bool {

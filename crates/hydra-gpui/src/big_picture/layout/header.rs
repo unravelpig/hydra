@@ -154,6 +154,9 @@ impl BigPicture {
         let now = Instant::now();
         let header = &mut self.header;
         header.dismissed_while_focused = false;
+        if crate::big_picture::handheld::enabled() {
+            log::info!("search: opened ({:?})", nav::input_mode());
+        }
         header.open = true;
         header.input_t.set(1., now);
         window.focus(&header.search.focus, cx);
@@ -164,7 +167,10 @@ impl BigPicture {
         // a tap's own press takes the focus off the field it opened: the
         // field takes it again once the press is over
         cx.defer_in(window, |root, window, cx| {
-            if root.header.open && !root.header.search.focus.is_focused(window) {
+            if crate::big_picture::handheld::enabled()
+                && root.header.open
+                && !root.header.search.focus.is_focused(window)
+            {
                 window.focus(&root.header.search.focus, cx);
                 crate::big_picture::components::virtual_keyboard::request_open(
                     root.header.search.focus.downgrade(),
@@ -556,9 +562,10 @@ impl BigPicture {
                 let field_focus = header.search.focus.clone();
                 div()
                     // a handheld: a tap on the open field brings the
-                    // keyboard back (closed with B, the field kept the focus)
+                    // keyboard back (closed, the field kept the focus). In
+                    // the capture phase: the text keeps the press for itself
                     .when(handheld && open, |d| {
-                        d.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                        d.capture_any_mouse_down(move |_, window, cx| {
                             window.focus(&field_focus, cx);
                             crate::big_picture::components::virtual_keyboard::request_open(
                                 field_focus.downgrade(),
@@ -778,9 +785,12 @@ impl BigPicture {
                         })
                         .child(form)
                         // handhelds: the download, the network, the battery
-                        // and the clock
+                        // and the clock (they leave their room to the
+                        // search while it is being typed in)
                         .children(
-                            crate::big_picture::handheld::enabled()
+                            (handheld
+                                && !(self.header.open
+                                    && self.header.search.focus.is_focused(window)))
                                 .then(|| crate::big_picture::handheld::status_bar::render(cx)),
                         )
                         .children(handheld_profile),
