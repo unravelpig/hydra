@@ -207,6 +207,18 @@ impl BigPicture {
                 }),
             );
         }
+        // View (Select): back to the game that runs
+        nav::input::listen(
+            "handheld-back-to-game",
+            Listen::Button(PadButton::Back),
+            Handler::new(|_, cx| {
+                if nav::active_layer_id().as_deref() == Some(ids::BIG_PICTURE_APP_LAYER_ID)
+                    && crate::services::handheld_play::running().is_some()
+                {
+                    crate::services::handheld_play::go_back(cx);
+                }
+            }),
+        );
         // Start: the power menu
         {
             let this = this.clone();
@@ -452,7 +464,7 @@ impl BigPicture {
                                 .size(px(11.))
                                 .rounded_full()
                                 .border(px(2.))
-                                .border_color(theme::rgba8(10, 10, 10, 1.))
+                                .border_color(theme::shade(1.))
                                 .bg(crate::big_picture::handheld::accent()),
                         )
                     })

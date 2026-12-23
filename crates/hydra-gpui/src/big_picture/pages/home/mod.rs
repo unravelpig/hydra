@@ -13,6 +13,8 @@
 mod data;
 mod hero;
 
+pub(in crate::big_picture) use hero::story_hours;
+
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -124,6 +126,19 @@ enum Section {
     Weekly,
     Trending,
     Challenge,
+}
+
+impl Section {
+    /// The row's id in the player's style (`handheld::style`).
+    fn id(self) -> &'static str {
+        match self {
+            Section::Hero => "hero",
+            Section::Recent => "recent",
+            Section::Weekly => "weekly",
+            Section::Trending => "trending",
+            Section::Challenge => "challenge",
+        }
+    }
 }
 
 /// The open store game menu.
@@ -410,6 +425,20 @@ impl HomePage {
         if !self.hard_platinums.is_empty() {
             sections.push(Section::Challenge);
         }
+        if !crate::big_picture::handheld::enabled() {
+            return sections;
+        }
+        // the player's own rows, in their order
+        let rows = crate::big_picture::handheld::style::rows();
+        let place = |section: &Section| match section {
+            Section::Hero => Some(0),
+            other => rows
+                .iter()
+                .position(|(id, shown)| *shown && *id == other.id())
+                .map(|index| index + 1),
+        };
+        sections.retain(|section| place(section).is_some());
+        sections.sort_by_key(|section| place(section));
         sections
     }
 
@@ -711,6 +740,17 @@ impl HomePage {
         } else {
             Vec::new()
         };
+        // a game that runs is what Home is about
+        if crate::big_picture::handheld::enabled()
+            && let Some(running) = crate::services::handheld_play::running()
+        {
+            recent.retain(|g| !(g.shop == running.shop() && g.object_id == running.object_id()));
+            if let Some(game) =
+                data::normalize(&serde_json::Value::Object((*running.0).clone()))
+            {
+                recent.insert(0, game);
+            }
+        }
         // the hero's game does not show again in the row
         self.last_played = (!recent.is_empty()).then(|| recent.remove(0));
         self.recent = recent;
@@ -863,48 +903,51 @@ impl HomePage {
                     element
                 });
 
-                let recent = self.render_carousel(
-                    "Continue Playing",
-                    // handhelds: the games' covers, standing
-                    if crate::big_picture::handheld::enabled() {
-                        CardVariant::Vertical
-                    } else {
-                        CardVariant::Horizontal
-                    },
-                    RECENT_GAMES_CAROUSEL_REGION_ID,
-                    Section::Recent,
-                    &hero_actions_target,
-                    next_below(Section::Recent),
-                    inner_w,
-                    window,
-                );
-                let weekly = self.render_carousel(
-                    "Popular on Hydra",
-                    CardVariant::Vertical,
-                    WEEKLY_GAMES_CAROUSEL_REGION_ID,
-                    Section::Weekly,
-                    &previous_above(Section::Weekly),
-                    next_below(Section::Weekly),
-                    inner_w,
-                    window,
-                );
-                let trending = self.render_carousel(
-                    "Trending Right Now",
-                    CardVariant::Horizontal,
-                    TRENDING_GAMES_CAROUSEL_REGION_ID,
-                    Section::Trending,
-                    &previous_above(Section::Trending),
-                    next_below(Section::Trending),
-                    inner_w,
-                    window,
-                );
-                let challenge = (!self.hard_platinums.is_empty()).then(|| {
-                    let up = match previous_above(Section::Challenge) {
-                        FocusOverrideTarget::Region { region_id, .. } => region_id,
-                        _ => hero::ACTIONS_REGION_ID.into(),
+                let mut rows: Vec<AnyElement> = Vec::new();
+                for section in &sections {
+                    let section = *section;
+                    let (title, variant, region) = match section {
+                        Section::Hero => continue,
+                        Section::Challenge => {
+                            let up = match previous_above(Section::Challenge) {
+                                FocusOverrideTarget::Region { region_id, .. } => region_id,
+                                _ => hero::ACTIONS_REGION_ID.into(),
+                            };
+                            rows.push(self.render_challenge(&up, inner_w, window));
+                            continue;
+                        }
+                        Section::Recent => (
+                            "Continue Playing",
+                            // handhelds: the games' covers, standing
+                            if crate::big_picture::handheld::enabled() {
+                                CardVariant::Vertical
+                            } else {
+                                CardVariant::Horizontal
+                            },
+                            RECENT_GAMES_CAROUSEL_REGION_ID,
+                        ),
+                        Section::Weekly => (
+                            "Popular on Hydra",
+                            CardVariant::Vertical,
+                            WEEKLY_GAMES_CAROUSEL_REGION_ID,
+                        ),
+                        Section::Trending => (
+                            "Trending Right Now",
+                            CardVariant::Horizontal,
+                            TRENDING_GAMES_CAROUSEL_REGION_ID,
+                        ),
                     };
-                    self.render_challenge(&up, inner_w, window)
-                });
+                    rows.extend(self.render_carousel(
+                        title,
+                        variant,
+                        region,
+                        section,
+                        &previous_above(section),
+                        next_below(section),
+                        inner_w,
+                        window,
+                    ));
+                }
 
                 div()
                     .relative()
@@ -913,10 +956,7 @@ impl HomePage {
                     .w(px(page_w))
                     .child(nav::elements::region_probe(PAGE_REGION_ID))
                     .children(hero)
-                    .children(recent)
-                    .children(weekly)
-                    .children(trending)
-                    .children(challenge)
+                    .children(rows)
                     .into_any_element()
             })
         });

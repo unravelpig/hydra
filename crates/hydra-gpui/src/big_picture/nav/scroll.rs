@@ -80,6 +80,11 @@ pub fn animate(container: &str, target: ScrollOffsets, window: &mut Window) {
 }
 
 /// Stops the container's running animation.
+/// Every container stops where it is.
+pub fn cancel_all() {
+    ANIMATIONS.with(|a| a.borrow_mut().clear());
+}
+
 pub fn cancel(container: &str) {
     ANIMATIONS.with(|a| a.borrow_mut().remove(container));
 }

@@ -38,15 +38,20 @@ const LOGO_W: f32 = 520.;
 const LOGO_H: f32 = 260.;
 
 /// Handhelds: the width of the row of the player's numbers.
-const CARDS_W: f32 = 860.;
+const CARDS_W: f32 = 1080.;
 
 pub const ADD_TO_LIBRARY_ID: &str = "home-hero-add-to-library";
 pub const OPEN_GAME_PAGE_ID: &str = "home-hero-open-game-page";
+/// "What do I play?" (the handheld layout).
+const PICK_ID: &str = "home-hero-pick";
 pub const DOWNLOAD_ID: &str = "home-hero-download";
 pub const ACTIONS_REGION_ID: &str = "home-hero-actions";
 
 pub fn is_action(id: &str) -> bool {
-    matches!(id, ADD_TO_LIBRARY_ID | OPEN_GAME_PAGE_ID | DOWNLOAD_ID)
+    matches!(
+        id,
+        ADD_TO_LIBRARY_ID | OPEN_GAME_PAGE_ID | DOWNLOAD_ID | PICK_ID
+    )
 }
 
 pub struct HeroProps<'a> {
@@ -201,9 +206,27 @@ fn content(
     };
     let trailing_overrides = FocusOverrides::new()
         .with(FocusDirection::Left, nav::get_item_focus_target(leading_id))
-        .with(FocusDirection::Right, FocusOverrideTarget::Block)
+        .with(
+            FocusDirection::Right,
+            if play_first {
+                nav::get_item_focus_target(PICK_ID)
+            } else {
+                FocusOverrideTarget::Block
+            },
+        )
         .with(FocusDirection::Up, up.clone())
         .with(FocusDirection::Down, down.clone());
+    // the handheld layout: something else to play
+    let pick_overrides = play_first.then(|| {
+        FocusOverrides::new()
+            .with(
+                FocusDirection::Left,
+                nav::get_item_focus_target(trailing_id),
+            )
+            .with(FocusDirection::Right, FocusOverrideTarget::Block)
+            .with(FocusDirection::Up, up.clone())
+            .with(FocusDirection::Down, down.clone())
+    });
     let leading_overrides = FocusOverrides::new()
         .with(
             FocusDirection::Left,
@@ -244,13 +267,13 @@ fn content(
             view.label = None;
         }
         let mut second = if in_library {
-            // the game is open behind Hydra: a second start is not wanted
+            // the game is open behind Hydra: back to it
             let running = play_first
-                .then_some(props.library_game)
-                .flatten()
-                .filter(|g| crate::services::games::is_running_now(g.id()));
-            let (label, icon) = if running.is_some() {
-                ("Close Game", "x-circle")
+                && props.library_game.is_some_and(|game| {
+                    crate::services::handheld_play::running().is_some_and(|r| r.id() == game.id())
+                });
+            let (label, icon) = if running {
+                ("Return to Game", "play-fill")
             } else if play_first {
                 ("Continue", "play-fill")
             } else if has_executable {
@@ -263,15 +286,10 @@ fn content(
                 .variant(Variant::Primary)
                 .icon(icon, 24.)
                 .navigation_overrides(second_overrides)
-                .on_click(match running {
-                    Some(game) => {
-                        let (shop, object_id) =
-                            (game.shop().to_string(), game.object_id().to_string());
-                        Handler::new(move |_, _| {
-                            crate::services::games::close(&shop, &object_id);
-                        })
-                    }
-                    None => props.on_download_or_play.clone(),
+                .on_click(if running {
+                    Handler::new(|_, cx| crate::services::handheld_play::go_back(cx))
+                } else {
+                    props.on_download_or_play.clone()
                 })
         } else {
             Button::new(ADD_TO_LIBRARY_ID, exact("Add to Library"))
@@ -301,6 +319,20 @@ fn content(
             .child(nav::elements::region_probe(ACTIONS_REGION_ID))
             .child(leading.render(window))
             .child(trailing.render(window))
+            .children(pick_overrides.map(|overrides| {
+                Button::new(
+                    PICK_ID,
+                    crate::app::tr_or("big_picture.pick_title", "What do I play?"),
+                )
+                .size(Size::Large)
+                .variant(Variant::Secondary)
+                .icon("sparkle", 24.)
+                .navigation_overrides(overrides)
+                .on_click(Handler::new(|_, cx| {
+                    crate::big_picture::handheld::dialogs::pick(cx)
+                }))
+                .render(window)
+            }))
             .map(|d| {
                 if dots {
                     crate::big_picture::handheld::hints::verb(
@@ -403,7 +435,7 @@ thread_local! {
 
 /// The usual length of the game's story, asked in the background the first
 /// time (the hero redraws when the answer comes).
-fn story_hours(id: &str) -> Option<f64> {
+pub(in crate::big_picture) fn story_hours(id: &str) -> Option<f64> {
     match STORY_HOURS.with(|hours| hours.borrow().get(id).copied()) {
         Some(Story::Known(hours)) => return hours,
         Some(Story::Asked) => return None,
@@ -506,6 +538,24 @@ fn stat_cards(game: &LibraryGame) -> Vec<AnyElement> {
             } else {
                 line("hero_achievements_all", "All of them", "")
             },
+            false,
+            true,
+        ));
+    }
+    // off the charger: how long the battery lasts with this game
+    if let Some(battery) = crate::services::system_status::get()
+        .battery
+        .filter(|battery| !battery.plugged)
+        && let Some(minutes) = crate::services::battery_use::of(game.id())
+            .and_then(|used| used.minutes_for(battery.percent))
+    {
+        cards.push(stat_card_sized(
+            "battery-high",
+            line("battery_title", "Battery", ""),
+            crate::services::battery_use::time_label(minutes),
+            String::new(),
+            None,
+            line("battery_with_game", "with this game", ""),
             false,
             true,
         ));

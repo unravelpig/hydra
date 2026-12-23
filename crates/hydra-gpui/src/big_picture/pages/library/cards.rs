@@ -1235,6 +1235,9 @@ impl LibraryPage {
                         .when(nav::pointer_events() && lit, |d| {
                             let open_menu = open_menu.clone();
                             d.cursor_pointer().on_click(move |_, window, cx| {
+                        if nav::touch::dragged() {
+                            return;
+                        }
                                 cx.stop_propagation();
                                 (open_menu.0)(window, cx)
                             })
@@ -1306,6 +1309,9 @@ impl LibraryPage {
                 .when(nav::pointer_events() && lit, |d| {
                     let open_menu = open_menu.clone();
                     d.cursor_pointer().on_click(move |_, window, cx| {
+                        if nav::touch::dragged() {
+                            return;
+                        }
                         cx.stop_propagation();
                         (open_menu.0)(window, cx)
                     })

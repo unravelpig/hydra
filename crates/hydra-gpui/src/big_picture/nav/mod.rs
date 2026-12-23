@@ -24,6 +24,7 @@ pub mod cursor;
 pub mod elements;
 pub mod gamepad;
 pub mod input;
+pub mod touch;
 pub mod scroll;
 
 use std::cell::RefCell;

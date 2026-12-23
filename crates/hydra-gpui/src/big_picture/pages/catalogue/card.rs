@@ -258,6 +258,9 @@ impl CatalogueCard<'_> {
                     .when(hover, |d| {
                         let open = self.on_open.clone();
                         d.cursor_pointer().on_click(move |_, window, cx| {
+                            if nav::touch::dragged() {
+                                return;
+                            }
                             (open.0)(window, cx);
                             window.refresh();
                         })
@@ -375,6 +378,9 @@ impl CatalogueCard<'_> {
                     .when(hover, |d| {
                         let open = self.on_open.clone();
                         d.cursor_pointer().on_click(move |_, window, cx| {
+                            if nav::touch::dragged() {
+                                return;
+                            }
                             (open.0)(window, cx);
                             window.refresh();
                         })

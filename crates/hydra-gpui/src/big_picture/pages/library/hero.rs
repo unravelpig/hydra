@@ -134,10 +134,11 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
 /// background at 97%, its midpoint at 44% (the library's hero, the game
 /// page's).
 pub fn overlay_gradient(device_h: u32) -> art::Art {
-    art::art(&format!("bp-hero-overlay:{device_h}"), move |_| {
+    let (r, g, b) = theme::background_rgb();
+    art::art(&format!("bp-hero-overlay:{device_h}:{r}:{g}:{b}"), move |_| {
         let stops = [
             (Premul::rgba(0, 0, 0, 0.), 0.),
-            (Premul::rgba(8, 8, 8, 1.), 0.97),
+            (Premul::rgba(r, g, b, 1.), 0.97),
         ];
         Some(Made::from(art::linear_gradient_image(
             1,
@@ -152,11 +153,12 @@ pub fn overlay_gradient(device_h: u32) -> art::Art {
 /// The handheld home's overlay: the picture stays bright down to the
 /// middle, then fades to the background for the row under it.
 pub fn overlay_gradient_bright(device_h: u32) -> art::Art {
-    art::art(&format!("bp-hero-overlay-bright:{device_h}"), move |_| {
+    let (r, g, b) = theme::background_rgb();
+    art::art(&format!("bp-hero-overlay-bright:{device_h}:{r}:{g}:{b}"), move |_| {
         let stops = [
-            (Premul::rgba(8, 8, 8, 0.), 0.),
-            (Premul::rgba(8, 8, 8, 0.18), 0.42),
-            (Premul::rgba(8, 8, 8, 1.), 0.9),
+            (Premul::rgba(r, g, b, 0.), 0.),
+            (Premul::rgba(r, g, b, 0.18), 0.42),
+            (Premul::rgba(r, g, b, 1.), 0.9),
         ];
         Some(Made::from(art::linear_gradient_image(
             1,

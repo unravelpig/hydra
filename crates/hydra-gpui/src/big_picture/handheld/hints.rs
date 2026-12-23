@@ -143,8 +143,8 @@ pub fn render(can_go_back: bool, on_menu: nav::Handler) -> AnyElement {
         .px(px(theme::spacing(16.)))
         .bg(linear_gradient(
             0.,
-            linear_color_stop(theme::rgba8(10, 10, 10, 1.), 0.55),
-            linear_color_stop(theme::rgba8(10, 10, 10, 0.0), 1.),
+            linear_color_stop(theme::shade(1.), 0.55),
+            linear_color_stop(theme::shade(0.), 1.),
         ))
         .child(
             div()
@@ -165,6 +165,29 @@ pub fn render(can_go_back: bool, on_menu: nav::Handler) -> AnyElement {
                 )
                 .on_click(move |_, window, cx| (on_menu.0)(window, cx)),
         )
+        .children(crate::services::handheld_play::running().map(|game| {
+            div()
+                .id("handheld-hint-back-to-game")
+                .flex()
+                .items_center()
+                .min_w_0()
+                .gap(px(theme::spacing(2.)))
+                .child(crate::big_picture::handheld::outline_badge("VIEW"))
+                .child(
+                    div()
+                        .truncate()
+                        .max_w(px(330.))
+                        .text_color(theme::white(0.92))
+                        .text_size(px(15.))
+                        .line_height(theme::normal_line_height(15.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(
+                            text("hint_back_to_game", "Back to {{game}}")
+                                .replace("{{game}}", game.title()),
+                        ),
+                )
+                .on_click(|_, _, cx| crate::services::handheld_play::go_back(cx))
+        }))
         .child(div().flex_1())
         .children(hints)
         .into_any_element()

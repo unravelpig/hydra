@@ -744,7 +744,7 @@ impl BigPicture {
                                 .h(px(theme::HEADER_HEIGHT
                                     + 8.
                                     + crate::big_picture::handheld::top_bar::TOP_INSET))
-                                .bg(rgba8(10, 10, 10, 0.96 * solid)),
+                                .bg(header_shade(0.96 * solid)),
                         )
                         .child(
                             div()
@@ -757,8 +757,8 @@ impl BigPicture {
                                 .h(px(28.))
                                 .bg(linear_gradient(
                                     180.,
-                                    linear_color_stop(rgba8(10, 10, 10, 0.96 * solid), 0.),
-                                    linear_color_stop(rgba8(10, 10, 10, 0.), 1.),
+                                    linear_color_stop(header_shade(0.96 * solid), 0.),
+                                    linear_color_stop(header_shade(0.), 1.),
                                 )),
                         )
                     })
@@ -799,5 +799,15 @@ impl BigPicture {
                 .child(gradient(rgba8(8, 8, 8, 0.33), rgba8(8, 8, 8, 0.0)))
                 .into_any_element()
         })
+    }
+}
+
+/// The bar's colour: its own in the desktop layout, the page's tone in the
+/// handheld one.
+fn header_shade(a: f32) -> gpui::Rgba {
+    if crate::big_picture::handheld::enabled() {
+        crate::big_picture::theme::shade(a)
+    } else {
+        rgba8(10, 10, 10, a)
     }
 }

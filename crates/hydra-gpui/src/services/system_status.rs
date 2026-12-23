@@ -35,6 +35,11 @@ pub fn get() -> Status {
         .unwrap_or_default()
 }
 
+/// Reads again now (the device woke up).
+pub fn wake() {
+    ASKED.store(true, Ordering::Relaxed);
+}
+
 /// `HH:MM`, the local time.
 pub fn clock() -> String {
     chrono::Local::now().format("%H:%M").to_string()

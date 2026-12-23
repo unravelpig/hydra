@@ -12,7 +12,7 @@ mod component_lab;
 mod downloads;
 mod game;
 mod game_achievements;
-mod home;
+pub(in crate::big_picture) mod home;
 pub(in crate::big_picture) mod library;
 mod profile;
 pub(in crate::big_picture) mod screenshots;

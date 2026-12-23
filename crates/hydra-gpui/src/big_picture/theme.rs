@@ -107,7 +107,7 @@ pub fn primary() -> Rgba {
 }
 /// `--secondary`
 pub fn secondary() -> Rgba {
-    rgba8(20, 20, 20, 1.0)
+    raised(12)
 }
 /// `--tertiary`
 pub fn tertiary() -> Rgba {
@@ -149,13 +149,33 @@ pub fn alert_background() -> Rgba {
 pub fn error_background() -> Rgba {
     rgba8(225, 29, 72, 0.05)
 }
+/// `--background`'s parts: the player's tone in the handheld layout.
+pub fn background_rgb() -> (u8, u8, u8) {
+    if crate::big_picture::handheld::known_on() {
+        return crate::big_picture::handheld::style::background_rgb();
+    }
+    (8, 8, 8)
+}
+
+/// The background, `a` opaque (the fades into it).
+pub fn shade(a: f32) -> Rgba {
+    let (r, g, b) = background_rgb();
+    rgba8(r, g, b, a)
+}
+
+/// The background, `by` lighter.
+fn raised(by: u8) -> Rgba {
+    let (r, g, b) = background_rgb();
+    rgba8(r + by, g + by, b + by, 1.)
+}
+
 /// `--background`
 pub fn background() -> Rgba {
-    rgba8(8, 8, 8, 1.0)
+    shade(1.)
 }
 /// `--surface`
 pub fn surface() -> Rgba {
-    rgba8(14, 14, 14, 1.0)
+    raised(6)
 }
 /// `--text`
 pub fn text() -> Rgba {

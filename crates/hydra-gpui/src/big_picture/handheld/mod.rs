@@ -7,8 +7,10 @@
 //! `"auto"` (the default), which is on for a device that runs on a battery.
 //! `HYDRA_BP_HANDHELD=1` or `=0` overrides it, to look at either layout.
 
+pub mod dialogs;
 pub mod hints;
 pub mod status_bar;
+pub mod style;
 pub mod suspend_after;
 pub mod top_bar;
 
@@ -75,6 +77,12 @@ pub fn enabled() -> bool {
     }
 }
 
+/// The layout is on, as far as is known (asked by the theme, which also
+/// draws where nothing was read yet).
+pub fn known_on() -> bool {
+    ENABLED.load(Ordering::Relaxed) == 1
+}
+
 /// Reads the preference again: once a frame, before anything draws, so a
 /// whole frame has one layout.
 pub fn refresh() -> bool {
@@ -122,7 +130,7 @@ pub fn outline_badge(label: &'static str) -> gpui::Div {
 
 /// The handheld layout's accent: progress, what is in order.
 pub fn accent() -> gpui::Rgba {
-    crate::theme::rgba8(45, 212, 191, 1.)
+    style::accent()
 }
 
 /// An on / off switch (not a focus item: the row that holds it is).
@@ -312,4 +320,31 @@ pub fn cover_columns(width: f32, gap: f32) -> usize {
 /// the bar's room off the screen's edge in the handheld layout.
 pub fn header_pull() -> f32 {
     crate::big_picture::theme::HEADER_HEIGHT + if enabled() { top_bar::TOP_INSET } else { 0. }
+}
+
+/// Big Picture's window covers the screen again after a change of its
+/// resolution (a game's profile, the system's settings): looked at while it
+/// draws, twice a second at most.
+pub fn cover_screen(window: &gpui::Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use std::time::{Duration, Instant};
+    thread_local! {
+        static LAST: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    }
+    if !cfg!(windows)
+        || !enabled()
+        || !window.is_fullscreen()
+        || LAST.with(|last| {
+            last.get()
+                .is_some_and(|at| at.elapsed() < Duration::from_millis(500))
+        })
+    {
+        return;
+    }
+    LAST.with(|last| last.set(Some(Instant::now())));
+    if let Ok(handle) = HasWindowHandle::window_handle(window)
+        && let RawWindowHandle::Win32(handle) = handle.as_raw()
+    {
+        hydra_system::program_window::cover_screen(handle.hwnd.get());
+    }
 }

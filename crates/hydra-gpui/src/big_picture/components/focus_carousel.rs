@@ -955,14 +955,16 @@ impl FocusCarousel {
                 Side::Right => 90.,
                 Side::Left => 270.,
             };
-            let art = art::art(&format!("bp-carousel-fade:{device_w}:{angle}"), move |_| {
+            let (r, g, b) = theme::background_rgb();
+            let key = format!("bp-carousel-fade:{device_w}:{angle}:{r}:{g}:{b}");
+            let art = art::art(&key, move |_| {
                 Some(Made::from(art::linear_gradient_image(
                     device_w,
                     1,
                     angle,
                     &[
-                        (Premul::rgba(8, 8, 8, 0.), 0.),
-                        (Premul::rgba(8, 8, 8, 1.), 1.),
+                        (Premul::rgba(r, g, b, 0.), 0.),
+                        (Premul::rgba(r, g, b, 1.), 1.),
                     ],
                     &[None],
                 )))
@@ -1137,7 +1139,8 @@ fn drag_listeners(access: Access, held: Rc<std::cell::Cell<bool>>) -> AnyElement
                 if let Some(root) = crate::big_picture::root() {
                     root.update(cx, |root, cx| {
                         let embla = &mut (access)(root).embla;
-                        if held {
+                        // (a finger that moves the page leaves the row)
+                        if held && !crate::big_picture::nav::touch::dragging() {
                             embla.drag_move(x, y, Instant::now());
                         } else {
                             // the release happened where no event reached us

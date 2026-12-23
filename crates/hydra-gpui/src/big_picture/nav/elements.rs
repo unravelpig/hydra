@@ -511,6 +511,10 @@ impl FocusItem {
                     || crate::big_picture::handheld::enabled() =>
             {
                 el.cursor_pointer().on_click(move |_, window, cx| {
+                    // (the end of a drag that moved the page)
+                    if super::touch::dragged() {
+                        return;
+                    }
                     (click.0)(window, cx);
                     window.refresh();
                 })

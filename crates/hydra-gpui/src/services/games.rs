@@ -157,6 +157,10 @@ fn on_running(running: Vec<Running>, cx: &mut App) {
     let ids: HashSet<String> = running.into_iter().map(|r| r.id).collect();
     // screenshot capture follows the running games
     crate::screenshots::on_running_games(&ids);
+    super::game_profile::running(&ids);
+    if !ids.is_empty() {
+        super::battery_use::watch();
+    }
     let (changed, started, shown_changed) = entity.update(cx, |g, cx| {
         g.session_ms = session;
         let shown_changed = g.shown != shown.as_ref().map(|(id, ..)| id.clone());
@@ -300,6 +304,7 @@ pub fn play_member(
             .as_ref()
             .and_then(|g| g.get("epicInstallation"))
             .is_some_and(|i| !i.is_null());
+    super::game_profile::launching(&key);
     // the game launcher window
     crate::game_launcher::open(shop, object_id, cx);
     if managed_epic {

@@ -124,6 +124,7 @@ fn report(online: bool) {
 fn on_suspend() {
     log::info!("[network] system suspending");
     super::epic_launch::suspend_playtime();
+    super::handheld_play::on_suspend();
 }
 
 /// The system resumed.
@@ -134,6 +135,7 @@ fn on_resume() {
     if let Some(manager) = super::downloads::manager() {
         manager.on_network_status_changed(true);
     }
+    super::handheld_play::on_resume();
 }
 
 /// Start watching.

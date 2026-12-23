@@ -20,6 +20,7 @@ use hydra_bp_data::toast::ToastOptions;
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
 use hydra_system::{Disk, Gpu, RadioKind, Radios, SettingsPage, Volume};
 
+use super::player;
 use super::section::header_return;
 use crate::big_picture::components::button::{Button, Size, Variant};
 use crate::big_picture::components::icon;
@@ -431,6 +432,8 @@ pub enum Part {
     Connections,
     Sound,
     Storage,
+    Battery,
+    Style,
     Updates,
     More,
 }
@@ -441,6 +444,8 @@ impl Part {
         match tab {
             "system-sound" => Part::Sound,
             "system-storage" => Part::Storage,
+            "system-battery" => Part::Battery,
+            "system-style" => Part::Style,
             "system-updates" => Part::Updates,
             "system-more" => Part::More,
             _ => Part::Connections,
@@ -462,8 +467,9 @@ pub fn link_label() -> String {
 pub fn summary(state: &SystemState, part: Part) -> Option<String> {
     match part {
         Part::Connections => Some(link_label()),
-        Part::Storage => state
+        Part::Storage => crate::services::game_space::state()
             .disk
+            .or(state.disk)
             .filter(|disk| disk.total > 0)
             .map(|disk| size_label(disk.free)),
         Part::Sound => state.volume.map(|volume| {
@@ -478,12 +484,15 @@ pub fn summary(state: &SystemState, part: Part) -> Option<String> {
             1 => Some(tr("updates_one", "1 new").to_string()),
             n => Some(tr("updates_some", "{{n}} new").replace("{{n}}", &n.to_string())),
         },
-        Part::More => None,
+        Part::Battery => crate::services::system_status::get()
+            .battery
+            .map(|battery| format!("{}%", battery.percent)),
+        Part::Style | Part::More => None,
     }
 }
 
 /// A card around a control that is not a row of its own.
-fn panel(children: Vec<AnyElement>) -> AnyElement {
+pub(super) fn panel(children: Vec<AnyElement>) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -498,7 +507,7 @@ fn panel(children: Vec<AnyElement>) -> AnyElement {
         .into_any_element()
 }
 
-pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window) -> AnyElement {
+pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) -> AnyElement {
     use crate::big_picture::handheld::{link_row, switch_row};
     if !state.loaded {
         return div()
@@ -523,6 +532,7 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
     let own_page = |gpu: &Gpu| {
         gpu.vendor == hydra_system::GpuVendor::Intel && intel.installed.is_some()
     };
+    let space = crate::services::game_space::state();
     // the rows, top to bottom, for the focus to step through
     let mut rows: Vec<Vec<String>> = Vec::new();
     let row = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
@@ -548,7 +558,23 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
             rows.push(row(&[SOUND_SETTINGS]));
             rows.push(row(&[DISPLAY_SETTINGS]));
         }
-        Part::Storage => rows.push(row(&[STORAGE_SETTINGS])),
+        Part::Storage => {
+            crate::services::game_space::refresh();
+            rows.push(row(&[STORAGE_SETTINGS]));
+            for index in 0..space.entries.as_ref().map_or(0, Vec::len) {
+                rows.push(vec![player::space_id(index)]);
+            }
+        }
+        Part::Battery => {
+            for index in 0..player::battery_games().len() {
+                rows.push(vec![player::battery_id(index)]);
+            }
+        }
+        Part::Style => {
+            rows.push(row(&[player::ACCENT]));
+            rows.push(row(&[player::BACKGROUND]));
+            rows.extend(player::home_row_ids());
+        }
         Part::Updates => {
             rows.push(row(&[HYDRA_UPDATES]));
             if intel.installed.is_some() {
@@ -705,7 +731,7 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
                 ));
             }
             Part::Storage => {
-                if let Some(disk) = state.disk
+                if let Some(disk) = space.disk.or(state.disk)
                     && disk.total > 0
                 {
                     let used = disk.total.saturating_sub(disk.free);
@@ -764,7 +790,10 @@ pub fn render(state: &SystemState, part: Part, _width: f32, window: &mut Window)
                     tr("storage_settings_description", "What takes up the space, and how to free it"),
                     SettingsPage::Storage,
                 ));
+                items.extend(player::space(&space, &overrides));
             }
+            Part::Battery => items.extend(player::battery(&overrides)),
+            Part::Style => items.extend(player::style_page(&overrides, width, window)),
             Part::Updates => {
                 // Hydra's own updates: this copy can stay as it is (a
                 // build of one's own, which an official update would replace)

@@ -294,6 +294,18 @@ pub fn art(
     Art::Loading
 }
 
+/// The network is back: the failed pictures are asked for again at once.
+pub fn retry_failed() {
+    STORE.with(|store| {
+        for entry in store.borrow_mut().entries.values_mut() {
+            if entry.art.is_failed() {
+                entry.retry_at = Some(std::time::Instant::now());
+                entry.failures = 0;
+            }
+        }
+    });
+}
+
 /// A page that asked for a picture just as it was let go draws again.
 fn redraw_for_missing() {
     crate::ui_thread::invoke(|cx| {

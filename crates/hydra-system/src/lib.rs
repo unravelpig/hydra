@@ -10,6 +10,8 @@
 //! `HYDRA_SYSTEM_DEMO=1` answers every read with fixed values, to look at
 //! the UI on a desktop.
 
+pub mod display;
+pub mod program_window;
 pub mod touch_keyboard;
 
 #[cfg(windows)]

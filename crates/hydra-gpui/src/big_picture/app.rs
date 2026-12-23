@@ -251,6 +251,8 @@ impl BigPicture {
 impl Render for BigPicture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         super::handheld::refresh();
+        super::handheld::cover_screen(window);
+        nav::touch::tick(window);
         let navigation_revision = nav::revision();
         if window.focused(cx).is_none() {
             window.focus(&self.root_focus, cx);
@@ -336,6 +338,9 @@ impl Render for BigPicture {
                                 keyboard_dock = dock;
                                 // the page modals: over the page, under
                                 // the header and the sidebar
+                                if handheld_layout {
+                                    super::handheld::dialogs::render(window);
+                                }
                                 let layer = super::components::modal::take_layer_portals();
                                 let viewport = window.viewport_size();
                                 let layer = (!layer.is_empty()).then(|| {
@@ -439,8 +444,18 @@ impl Render for BigPicture {
             .on_modifiers_changed(|event, window, cx| {
                 nav::input::modifiers_changed(event, window, cx)
             })
-            .on_mouse_move(|event, window, _| nav::input::pointer_activity(event.position, window))
+            .on_mouse_move(|event, window, _| {
+                let held = event.pressed_button == Some(gpui::MouseButton::Left);
+                // (the focus does not follow a finger that moves the page)
+                if !nav::touch::moved(event.position, held, window) {
+                    nav::input::pointer_activity(event.position, window)
+                }
+            })
+            .capture_any_mouse_up(|_, window, _| nav::touch::up(window))
             .capture_any_mouse_down(|event, window, _| {
+                if event.button == gpui::MouseButton::Left {
+                    nav::touch::down(event.position);
+                }
                 nav::input::pointer_activity(event.position, window)
             })
             .on_scroll_wheel(|event, window, _| {

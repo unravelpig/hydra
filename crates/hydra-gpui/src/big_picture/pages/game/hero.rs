@@ -33,6 +33,10 @@ pub fn height(window: &Window) -> f32 {
     }
 }
 
+/// "Close Game", beside "Return to Game" (the handheld layout).
+const CLOSE_GAME_ID: &str = "game-hero-close-game";
+
+
 pub struct HeroProps<'a> {
     pub shop_details: &'a Obj,
     /// The game as the hero presents it.
@@ -88,14 +92,17 @@ pub fn render(state: &mut HeroState, props: HeroProps, window: &mut Window) -> A
     let (layers, dominant) = background_layers(state, &assets.hero_src, device_w, device_h, window);
 
     // background: a 180deg gradient, #101010 to #0a0a0a
-    let shell_bg = art::art(&format!("bp-game-hero-shell:{device_h}"), move |_| {
+    // (over the player's tone in the handheld layout)
+    let (r, g, b) = theme::background_rgb();
+    let key = format!("bp-game-hero-shell:{device_h}:{r}:{g}:{b}");
+    let shell_bg = art::art(&key, move |_| {
         Some(Made::from(art::linear_gradient_image(
             1,
             device_h,
             180.,
             &[
-                (Premul::rgba(16, 16, 16, 1.), 0.),
-                (Premul::rgba(10, 10, 10, 1.), 1.),
+                (Premul::rgba(r + 8, g + 8, b + 8, 1.), 0.),
+                (Premul::rgba(r + 2, g + 2, b + 2, 1.), 1.),
             ],
             &[None],
         )))
@@ -701,16 +708,33 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
                 }
             })
         };
-        (
-            Some(
-                Button::new(ids::HERO_PRIMARY_ACTION_ID, exact("Close Game"))
-                    .icon("x-circle", 24.)
-                    .on_click(close)
-                    .navigation_overrides(primary_overrides.clone()),
-            ),
-            None,
-            options_button(show_favorite),
-        )
+        let close_button = |id: &str| {
+            Button::new(id.to_string(), exact("Close Game"))
+                .icon("x-circle", 24.)
+                .on_click(close.clone())
+                .navigation_overrides(primary_overrides.clone())
+        };
+        if handheld {
+            // back to it first; closing it comes next
+            (
+                Some(
+                    Button::new(ids::HERO_PRIMARY_ACTION_ID, exact("Return to Game"))
+                        .icon("play-fill", 24.)
+                        .on_click(Handler::new(|_, cx| {
+                            crate::services::handheld_play::go_back(cx)
+                        }))
+                        .navigation_overrides(primary_overrides.clone()),
+                ),
+                Some(close_button(CLOSE_GAME_ID).variant(Variant::Secondary)),
+                options_button(show_favorite),
+            )
+        } else {
+            (
+                Some(close_button(ids::HERO_PRIMARY_ACTION_ID)),
+                None,
+                options_button(show_favorite),
+            )
+        }
     } else if game.and_then(|g| g.str("executablePath")).is_some() || is_playable_classics {
         let label = if handheld {
             crate::app::tr_or("big_picture.handheld_play", "Play")

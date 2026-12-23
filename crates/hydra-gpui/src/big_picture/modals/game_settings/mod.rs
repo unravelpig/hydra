@@ -20,6 +20,7 @@ mod customization;
 mod danger;
 mod emulation_saves;
 mod launch;
+mod performance;
 
 use std::rc::Rc;
 
@@ -49,6 +50,8 @@ pub enum TabId {
     /// A classics game's emulation saves (in the legacy saves tab's place).
     EmulationSaves,
     Compatibility,
+    /// The game's profile on a handheld.
+    Performance,
     Downloads,
     DangerZone,
 }
@@ -62,6 +65,7 @@ impl TabId {
             // the legacy saves tab's id
             TabId::EmulationSaves => "hydra_cloud_legacy",
             TabId::Compatibility => "compatibility",
+            TabId::Performance => "performance",
             TabId::Downloads => "downloads",
             TabId::DangerZone => "danger_zone",
         }
@@ -74,6 +78,7 @@ impl TabId {
             TabId::HydraCloud,
             TabId::EmulationSaves,
             TabId::Compatibility,
+            TabId::Performance,
             TabId::Downloads,
             TabId::DangerZone,
         ]
@@ -89,6 +94,7 @@ impl TabId {
             TabId::HydraCloud => "game-cloud-v2-settings-primary-control",
             TabId::EmulationSaves => emulation_saves::PRIMARY_CONTROL_ID,
             TabId::Compatibility => compatibility::PRIMARY_CONTROL_ID,
+            TabId::Performance => performance::PRIMARY_CONTROL_ID,
             TabId::Downloads => danger::DOWNLOADS_PRIMARY_CONTROL_ID,
             TabId::DangerZone => danger::DANGER_PRIMARY_CONTROL_ID,
         }
@@ -406,6 +412,12 @@ impl GameSettingsModal {
                 tr("game_details.settings_category_customization"),
             ),
         ];
+        if performance::available() {
+            tabs.push((
+                TabId::Performance,
+                crate::app::tr_or("big_picture.profile_tab", "Performance"),
+            ));
+        }
         if cloud_v2 {
             tabs.push((
                 TabId::HydraCloud,
@@ -517,6 +529,7 @@ impl GameSettingsModal {
                 window,
                 cx,
             ),
+            TabId::Performance => performance::render(game, content_w, content_top, window),
             TabId::Downloads => danger::render_downloads(access, content_w, content_top, window),
             TabId::DangerZone => danger.render(access, game, content_w, content_top, window),
             TabId::HydraCloud => cloud.render(access, content_w, content_top, window),

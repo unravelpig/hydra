@@ -462,6 +462,37 @@ fn start_download(access: super::Access, cx: &mut gpui::App) {
     let Some(root) = crate::big_picture::root() else {
         return;
     };
+    if crate::big_picture::handheld::enabled() {
+        // one that does not fit is asked about first
+        let room = root.update(cx, |root, _| {
+            let m = access(root);
+            let size = m
+                .selected_option
+                .as_ref()?
+                .get("fileSize")?
+                .as_str()
+                .and_then(hydra_core::repacks::parse_bytes)?;
+            let free = crate::big_picture::handheld::free_space(&m.path)?;
+            crate::services::game_space::missing(size, free).map(|_| (size, free))
+        });
+        if let Some((size, free)) = room {
+            crate::big_picture::handheld::dialogs::no_room(
+                size,
+                free,
+                move |cx| start_checked(access, cx),
+                cx,
+            );
+            return;
+        }
+    }
+    start_checked(access, cx);
+}
+
+/// [`start_download`], the room looked at.
+fn start_checked(access: super::Access, cx: &mut gpui::App) {
+    let Some(root) = crate::big_picture::root() else {
+        return;
+    };
     let request = root.update(cx, |root, cx| {
         let m = access(root);
         let downloader = m.downloader?;

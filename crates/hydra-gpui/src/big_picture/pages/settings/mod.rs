@@ -18,6 +18,7 @@ mod general;
 mod integrations;
 mod language_modal;
 mod notifications;
+mod player;
 mod screenshots;
 mod section;
 mod system;
@@ -66,6 +67,8 @@ fn nav_icon(tab: &str) -> &'static str {
         "system-connections" => "wifi-high",
         "system-sound" => "speaker-high",
         "system-storage" => "hard-drives",
+        "system-battery" => "battery-high",
+        "system-style" => "sparkle",
         "system-updates" => "arrows-clockwise",
         "system-more" => "game-controller",
         "downloads" => "download-simple",
@@ -86,6 +89,8 @@ const ALL_TABS: &[(&str, &str)] = &[
     ("system-connections", "Connections"),
     ("system-sound", "Sound and display"),
     ("system-storage", "Storage"),
+    ("system-battery", "Battery"),
+    ("system-style", "Your style"),
     ("system-updates", "Updates"),
     ("system-more", "Controllers and power"),
     ("general", "General"),
@@ -173,6 +178,7 @@ impl SettingsPage {
     /// The location changed: `?tab=` and the page's (un)mount.
     pub fn location_changed(&mut self, settings: bool, search: &str) {
         if !settings {
+            crate::services::game_space::stale();
             crate::big_picture::handheld::hints::back_within_page(false);
             screenshots::unmount();
             if self.mounted {
@@ -662,7 +668,7 @@ impl SettingsPage {
                                                             .text_size(px(14.))
                                                             .font_weight(gpui::FontWeight::NORMAL)
                                                             .text_color(if is_selected {
-                                                                theme::rgba8(10, 10, 10, 0.6)
+                                                                theme::shade(0.6)
                                                             } else {
                                                                 theme::white(0.5)
                                                             })

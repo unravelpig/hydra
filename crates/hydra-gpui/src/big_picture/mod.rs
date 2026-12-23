@@ -91,6 +91,11 @@ pub fn window() -> Option<gpui::AnyWindowHandle> {
     OPEN.with(|o| o.borrow().as_ref().map(|open| open.window))
 }
 
+/// The network is back: the pictures that failed are asked for again.
+pub fn retry_pictures() {
+    pages::library::art::retry_failed();
+}
+
 /// The root view while the window is open.
 pub fn root() -> Option<Entity<app::BigPicture>> {
     OPEN.with(|o| o.borrow().as_ref().map(|open| open.root.clone()))
