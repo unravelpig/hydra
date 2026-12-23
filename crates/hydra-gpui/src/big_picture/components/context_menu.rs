@@ -292,7 +292,7 @@ impl ContextMenu {
                         .relative()
                         .w(px(WIDTH))
                         .overflow_hidden()
-                        .rounded(px(8.))
+                        .rounded(px(crate::big_picture::theme::corner(8.)))
                         .border_1()
                         .border_color(white(0.05))
                         .bg(rgba8(0x0e, 0x0e, 0x0e, 1.))

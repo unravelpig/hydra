@@ -10,6 +10,7 @@
 pub mod cleared;
 pub mod dialogs;
 pub mod hints;
+pub mod looks;
 pub mod status_bar;
 pub mod style;
 pub mod suspend_after;
@@ -89,6 +90,9 @@ pub fn known_on() -> bool {
 /// whole frame has one layout.
 pub fn refresh() -> bool {
     let on = read_enabled();
+    if on {
+        style::load();
+    }
     ENABLED.store(if on { 1 } else { 2 }, Ordering::Relaxed);
     on
 }
@@ -118,7 +122,7 @@ pub fn outline_badge(label: &'static str) -> gpui::Div {
         .h(px(24.))
         .min_w(px(32.))
         .px(px(7.))
-        .rounded(px(7.))
+        .rounded(px(crate::big_picture::theme::corner(7.)))
         .border(px(1.5))
         .border_color(crate::big_picture::theme::white(0.45))
         .text_color(crate::big_picture::theme::white(0.8))
@@ -143,7 +147,7 @@ pub fn switch(on: bool) -> gpui::Div {
         .flex_none()
         .w(px(52.))
         .h(px(30.))
-        .rounded_full()
+        .rounded(crate::big_picture::theme::pill())
         .bg(if on {
             accent()
         } else {
@@ -155,7 +159,7 @@ pub fn switch(on: bool) -> gpui::Div {
                 .top(px(3.))
                 .left(px(if on { 25. } else { 3. }))
                 .size(px(24.))
-                .rounded_full()
+                .rounded(crate::big_picture::theme::pill())
                 .bg(crate::big_picture::theme::white(1.)),
         )
 }
@@ -173,6 +177,19 @@ pub fn switch_row(
 ) -> gpui::AnyElement {
     hints::toggles(id);
     row(id, icon_name, title, description, switch(on), flip, overrides)
+}
+
+/// [`switch_row`] with an id made on the way.
+pub fn toggle_row(
+    id: &str,
+    icon_name: &'static str,
+    title: gpui::SharedString,
+    description: gpui::SharedString,
+    on: bool,
+    flip: crate::big_picture::nav::Handler,
+) -> gpui::AnyElement {
+    hints::toggles(id);
+    row(id, icon_name, title, description, switch(on), flip, None)
 }
 
 /// A card row that leads somewhere: the same row with an arrow at its end.
@@ -223,7 +240,7 @@ fn row(
                 .gap(px(theme::spacing(5.)))
                 .w_full()
                 .p(px(20.))
-                .rounded(px(18.))
+                .rounded(px(crate::big_picture::theme::corner(18.)))
                 .bg(theme::white(0.045))
                 .border_1()
                 .border_color(theme::white(0.07))
@@ -234,7 +251,7 @@ fn row(
                         .items_center()
                         .justify_center()
                         .size(px(48.))
-                        .rounded(px(12.))
+                        .rounded(px(crate::big_picture::theme::corner(12.)))
                         .bg(theme::white(0.08))
                         .child(crate::big_picture::components::icon(
                             icon_name,

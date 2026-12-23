@@ -84,7 +84,7 @@ fn download(cx: &App) -> Option<AnyElement> {
             .gap(px(theme::spacing(2.)))
             .h(px(34.))
             .px(px(theme::spacing(3.)))
-            .rounded_full()
+            .rounded(crate::big_picture::theme::pill())
             .bg(theme::white(0.12))
             .child(icon(
                 "download-simple-bold",

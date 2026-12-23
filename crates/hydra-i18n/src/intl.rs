@@ -207,6 +207,11 @@ pub fn month_short(language: &str, ms: i64) -> String {
     name(table, "months", date_in(table, ms).month - 1)
 }
 
+/// The month's whole name (1-12), as it is written in a long date.
+pub fn month_long(language: &str, month: usize) -> String {
+    name(table(language), "date_long_months", month.clamp(1, 12) - 1)
+}
+
 /// `{ weekday: "short", timeZone: "UTC" }` for a weekday (0 = Monday): "Mon".
 pub fn weekday_short(language: &str, weekday: usize) -> String {
     name(table(language), "weekdays", weekday.min(6))

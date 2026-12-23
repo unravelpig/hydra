@@ -2181,7 +2181,7 @@ fn avatar(url: Option<&str>, window: &mut Window) -> AnyElement {
         .items_center()
         .justify_center()
         .size(px(128.))
-        .rounded(px(theme::spacing(2.)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
         .border_2()
         .border_color(theme::white(0.18))
         .overflow_hidden()
@@ -2195,12 +2195,12 @@ fn avatar(url: Option<&str>, window: &mut Window) -> AnyElement {
         .child(match (playing, image) {
             (Some(picture), _) => img(picture)
                 .size(px(inner))
-                .rounded(px(theme::spacing(2.) - 2.))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.) - 2.)))
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
             (None, Some(image)) => img(ImageSource::Render(image))
                 .size(px(inner))
-                .rounded(px(theme::spacing(2.) - 2.))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.) - 2.)))
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
             (None, None) => icon("user", 88., theme::text_secondary()).into_any_element(),
@@ -2573,10 +2573,10 @@ fn stat_card(
         .w(px(width))
         .h(px(192.))
         .overflow_hidden()
-        .rounded_tl(px(tl))
-        .rounded_tr(px(tr_))
-        .rounded_br(px(br))
-        .rounded_bl(px(bl))
+        .rounded_tl(px(crate::big_picture::theme::corner(tl)))
+        .rounded_tr(px(crate::big_picture::theme::corner(tr_)))
+        .rounded_br(px(crate::big_picture::theme::corner(br)))
+        .rounded_bl(px(crate::big_picture::theme::corner(bl)))
         .child(
             main.flex()
                 .flex_1()
@@ -2643,7 +2643,7 @@ fn stats_section(
                         .min_w(px(12.))
                         .items_end()
                         .h_full()
-                        .rounded(px(3.))
+                        .rounded(px(crate::big_picture::theme::corner(3.)))
                         .bg(theme::secondary_hover())
                         .overflow_hidden()
                         .opacity(*opacity)
@@ -2651,7 +2651,7 @@ fn stats_section(
                             div()
                                 .w_full()
                                 .h(gpui::relative((height * 100.).round() / 100.))
-                                .rounded(px(3.))
+                                .rounded(px(crate::big_picture::theme::corner(3.)))
                                 .bg(theme::text()),
                         )
                 })),
@@ -2761,15 +2761,15 @@ fn stats_section(
                 .justify_center()
                 .size_full()
                 .overflow_hidden()
-                .rounded_tl(px(12.))
-                .rounded_bl(px(12.))
+                .rounded_tl(px(crate::big_picture::theme::corner(12.)))
+                .rounded_bl(px(crate::big_picture::theme::corner(12.)))
                 .child(match picture.as_ref().and_then(art::Art::ready) {
                     Some((image, (w, h))) => img(ImageSource::Render(image))
                         .w(px(w as f32 / scale))
                         .h(px(h as f32 / scale))
                         // the frame's corners only reach a picture that fills it
                         .when(w == frame_w && h == frame_w, |d| {
-                            d.rounded_tl(px(12.)).rounded_bl(px(12.))
+                            d.rounded_tl(px(crate::big_picture::theme::corner(12.))).rounded_bl(px(crate::big_picture::theme::corner(12.)))
                         })
                         .into_any_element(),
                     None if favorite.is_none() => {
@@ -2795,7 +2795,7 @@ fn stats_section(
         .gap(px(4.))
         .w(px(col_w))
         .h(px(192.))
-        .rounded(px(12.))
+        .rounded(px(crate::big_picture::theme::corner(12.)))
         .overflow_hidden()
         .child(media)
         .child(

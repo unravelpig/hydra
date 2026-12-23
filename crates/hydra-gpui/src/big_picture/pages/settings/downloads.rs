@@ -603,7 +603,7 @@ fn sources_section(state: &DownloadsState, window: &mut Window) -> AnyElement {
             .id(EMPTY_STATE_ID)
             .relative()
             .p(px(theme::spacing(3.)))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             // the secondary color mixed 80% with black
             .bg(theme::rgba8(16, 16, 16, 1.))
             .child(

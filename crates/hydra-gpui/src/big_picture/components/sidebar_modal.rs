@@ -546,7 +546,7 @@ impl SidebarModal {
                                     .w(px(size.width.0 as f32 / scale))
                                     .h(px(size.height.0 as f32 / scale))
                                     // the dialog's rounded corner clips it
-                                    .rounded_tl(px(theme::spacing(3.) - 1.))
+                                    .rounded_tl(px(crate::big_picture::theme::corner(theme::spacing(3.) - 1.)))
                             }))
                             .child(div().absolute().inset_0().bg(gpui::linear_gradient(
                                 180.,
@@ -648,7 +648,7 @@ impl SidebarModal {
                 .min_h(px(min_h))
                 .max_h(px(max_h))
                 .when_some(height, |d, h| d.h(px(h.max(min_h).min(max_h))))
-                .rounded(px(theme::spacing(3.)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(3.))))
                 .bg(theme::background())
                 .border_1()
                 .border_color(theme::secondary())

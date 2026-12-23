@@ -1040,7 +1040,7 @@ impl FocusCarousel {
                 .items_center()
                 .justify_center()
                 .size(px(44.))
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                 .text_color(theme::text())
                 .bg(theme::secondary())
                 .border_1()

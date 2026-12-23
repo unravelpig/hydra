@@ -325,7 +325,7 @@ fn card() -> gpui::Div {
         .p(px(theme::spacing(5.)))
         .border_1()
         .border_color(theme::white(0.12))
-        .rounded(px(theme::spacing(3.)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(3.))))
         .bg(theme::secondary())
 }
 
@@ -337,7 +337,7 @@ fn notice(kind: &str, content: SharedString) -> AnyElement {
         .items_center()
         .gap(px(theme::spacing(2.)))
         .p(px(theme::spacing(3.)))
-        .rounded(px(theme::spacing(2.)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
         .text_size(px(14.))
         .line_height(theme::normal_line_height(14.))
         .map(|d| match kind {
@@ -1102,7 +1102,7 @@ fn pill(label: SharedString, tone: Option<(Rgba, Rgba)>) -> AnyElement {
     div()
         .px(px(theme::spacing(2.5)))
         .py(px(theme::spacing(1.25)))
-        .rounded_full()
+        .rounded(crate::big_picture::theme::pill())
         .bg(bg)
         .text_color(color)
         .text_size(px(12.48))

@@ -653,7 +653,7 @@ impl CustomizationState {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .bg(theme::black(0.22))
             .opacity(if focus_visible { 1. } else { 0. })
             .transitions(|t| t.opacity(ease_in_out_200()))
@@ -664,7 +664,7 @@ impl CustomizationState {
                     .items_center()
                     .justify_center()
                     .size(px(40.))
-                    .rounded_full()
+                    .rounded(crate::big_picture::theme::pill())
                     .border_1()
                     .backdrop_blur(10.)
                     .map(|d| {
@@ -697,7 +697,7 @@ impl CustomizationState {
                     .h(px(fh + 20.))
                     .p(px(8.))
                     .overflow_hidden()
-                    .rounded(px(theme::spacing(2.)))
+                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                     .border_2()
                     .border_dashed()
                     .border_dashed_length(3.)
@@ -730,7 +730,7 @@ impl CustomizationState {
             .p(px(theme::spacing(6.)))
             .border_1()
             .border_color(theme::white(0.05))
-            .rounded(px(theme::spacing(3.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(3.))))
             .overflow_hidden()
             .bg(theme::surface())
             .child(
@@ -1005,7 +1005,7 @@ fn tile(
                 img(ImageSource::Render(image))
                     .w(px(pw))
                     .h(px(ph))
-                    .rounded(px(if logo { 0. } else { 6. })),
+                    .rounded(px(crate::big_picture::theme::corner(if logo { 0. } else { 6. }))),
             )
     });
     // hover / focus visible: the image dims to 85% (0.15s ease)
@@ -1044,7 +1044,7 @@ fn tile(
                 } else {
                     theme::white(0.)
                 })
-                .rounded(px(8.))
+                .rounded(px(crate::big_picture::theme::corner(8.)))
                 .overflow_hidden()
                 .when(logo, |d| d.bg(theme::white(0.04)))
                 .children(image)
@@ -1055,7 +1055,7 @@ fn tile(
                         .id(SharedString::from(format!("{focus_id}-ring")))
                         .absolute()
                         .inset_0()
-                        .rounded(px(6.))
+                        .rounded(px(crate::big_picture::theme::corner(6.)))
                         .border(px(3.))
                         .border_color(theme::white(if focus_visible { 0.9 } else { 0. }))
                         .transitions(|t| t.border_color(css(150, crate::theme::ease))),
@@ -1070,7 +1070,7 @@ fn tile(
                             .items_center()
                             .justify_center()
                             .size(px(24.))
-                            .rounded_full()
+                            .rounded(crate::big_picture::theme::pill())
                             .bg(theme::rgba8(0x60, 0x60, 0x60, 1.))
                             .shadow(vec![crate::big_picture::components::css_shadow(
                                 0.,
@@ -1094,7 +1094,7 @@ fn tile(
                             .child(
                                 div()
                                     .size(px(26.))
-                                    .rounded_full()
+                                    .rounded(crate::big_picture::theme::pill())
                                     .border(px(3.))
                                     .border_color(theme::white(0.25))
                                     // TODO(core): the white top quarter (GPUI has no
@@ -1129,7 +1129,7 @@ fn skeleton(tab: &str, w: f32, h: f32, now_ms: f64) -> AnyElement {
         .flex_none()
         .w(px(w))
         .h(px(h))
-        .rounded(px(8.))
+        .rounded(px(crate::big_picture::theme::corner(8.)))
         .overflow_hidden()
         .child(
             div()

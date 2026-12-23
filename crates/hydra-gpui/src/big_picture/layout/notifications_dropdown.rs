@@ -1010,7 +1010,7 @@ impl BigPicture {
                                     .justify_center()
                                     .size(px(36.))
                                     .p(px(6.))
-                                    .rounded(px(6.))
+                                    .rounded(px(crate::big_picture::theme::corner(6.)))
                                     .bg(theme::secondary())
                                     .child(child)
                                     .into_any_element()
@@ -1018,7 +1018,7 @@ impl BigPicture {
                             let media_child: AnyElement = if has_picture {
                                 match picture {
                                     Some(image) => {
-                                        img(image).size(px(36.)).rounded(px(6.)).into_any_element()
+                                        img(image).size(px(36.)).rounded(px(crate::big_picture::theme::corner(6.))).into_any_element()
                                     }
                                     None => div().size(px(36.)).into_any_element(),
                                 }
@@ -1056,7 +1056,7 @@ impl BigPicture {
                                             .top(px(-4.))
                                             .right(px(-4.))
                                             .size(px(12.))
-                                            .rounded_full()
+                                            .rounded(crate::big_picture::theme::pill())
                                             .bg(hex(0xe11d48)),
                                     )
                                 });
@@ -1287,7 +1287,7 @@ impl BigPicture {
                                             .justify_center()
                                             .px(px(8.))
                                             .py(px(4.))
-                                            .rounded(px(999.))
+                                            .rounded(px(crate::big_picture::theme::corner(999.)))
                                             .bg(theme::error())
                                             .text_color(theme::primary())
                                             .text_size(px(12.))
@@ -1333,7 +1333,7 @@ impl BigPicture {
                                             .gap(px(8.))
                                             .h(px(36.))
                                             .px(px(14.))
-                                            .rounded_full()
+                                            .rounded(crate::big_picture::theme::pill())
                                             .bg(white(0.1))
                                             .text_size(px(14.))
                                             .text_color(white(0.9))
@@ -1382,7 +1382,7 @@ impl BigPicture {
                         .flex()
                         .flex_col()
                         .overflow_hidden()
-                        .rounded(px(theme::spacing(3.)))
+                        .rounded(px(crate::big_picture::theme::corner(theme::spacing(3.))))
                         .bg(theme::background())
                         .border_1()
                         .border_t_2()

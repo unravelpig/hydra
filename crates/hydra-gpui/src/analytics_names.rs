@@ -1079,6 +1079,6 @@ pub fn big_picture_route(route: &crate::big_picture::router::Route) -> &'static 
         Route::Profile { .. } => "bp.profile",
         Route::Game { .. } => "bp.game",
         Route::GameAchievements { .. } => "bp.achievements",
-        Route::ComponentLab | Route::NotFound => OTHER,
+        Route::Diary | Route::ComponentLab | Route::NotFound => OTHER,
     }
 }

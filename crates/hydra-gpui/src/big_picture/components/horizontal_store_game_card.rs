@@ -143,7 +143,7 @@ impl HorizontalStoreGameCard {
                     div()
                         .absolute()
                         .inset(px(grow))
-                        .rounded(px(14.))
+                        .rounded(px(crate::big_picture::theme::corner(14.)))
                         .overflow_hidden()
                         .bg(theme::surface())
                         .children(super::vertical_store_game_card::cover_media_rounded(
@@ -156,7 +156,7 @@ impl HorizontalStoreGameCard {
                                 .left(px(10.))
                                 .px(px(9.))
                                 .py(px(4.))
-                                .rounded(px(8.))
+                                .rounded(px(crate::big_picture::theme::corner(8.)))
                                 .bg(black(0.72))
                                 .text_size(px(13.))
                                 .line_height(px(17.))
@@ -190,7 +190,7 @@ impl HorizontalStoreGameCard {
             .flex_none()
             .gap(px(theme::spacing(4.)))
             .w(px(self.width))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .when(bordered, |d| {
                 d.border_1().border_color(gpui::transparent_black())
             })
@@ -208,7 +208,7 @@ impl HorizontalStoreGameCard {
                     .w(px(cover_w))
                     // aspect-ratio: the height stays fractional, as Chromium's
                     .aspect_ratio(460. / 215.)
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .overflow_hidden()
                     .bg(theme::surface())
                     .children(cover_media(self.cover))

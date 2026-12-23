@@ -48,7 +48,7 @@ fn outline(id: &'static str, color: Rgba) -> Stateful<Div> {
         .left(px(-3.))
         .right(px(-3.))
         .bottom(px(-3.))
-        .rounded(px(7.))
+        .rounded(px(crate::big_picture::theme::corner(7.)))
         .border_1()
         .border_color(color)
         .transitions(|t| t.border_color(ease_in_out_200()))
@@ -63,7 +63,7 @@ fn badge(count: u32) -> Div {
         .min_w(px(16.))
         .h(px(16.))
         .px(px(4.))
-        .rounded(px(999.))
+        .rounded(px(crate::big_picture::theme::corner(999.)))
         .bg(hex(0xe11d48))
         .text_color(hex(0xffffff))
         .text_size(px(10.))
@@ -87,7 +87,7 @@ impl UserProfile {
         let avatar = match (&self.image, self.has_image) {
             (Some(image), _) => img(image.clone())
                 .size(px(48.))
-                .rounded(px(6.))
+                .rounded(px(crate::big_picture::theme::corner(6.)))
                 .into_any_element(),
             // the picture paints nothing before it loads
             (None, true) => div().size(px(48.)).into_any_element(),
@@ -97,7 +97,7 @@ impl UserProfile {
                 .items_center()
                 .justify_center()
                 .size(px(48.))
-                .rounded(px(6.))
+                .rounded(px(crate::big_picture::theme::corner(6.)))
                 .bg(theme::secondary())
                 .child(
                     gpui::svg()
@@ -142,7 +142,7 @@ impl UserProfile {
             .flex()
             .items_center()
             .gap(px(theme::spacing(3.)))
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .map(|d| {
                 if collapsed {
                     d.flex_none()
@@ -233,7 +233,7 @@ impl UserProfile {
             .justify_center()
             .size(px(32.))
             .p(px(theme::SPACING_UNIT))
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .opacity(if bell_visible { 1. } else { 0.5 })
             .transitions(|t| t.opacity(ease_in_out_200()))
             .when(pointer, |d| d.hover(|s| s.opacity(1.)))

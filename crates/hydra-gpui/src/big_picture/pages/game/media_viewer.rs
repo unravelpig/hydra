@@ -1238,7 +1238,7 @@ fn render_chrome(
                 .justify_center()
                 .size(px(64.))
                 .flex_none()
-                .rounded_full()
+                .rounded(crate::big_picture::theme::pill())
                 .border_1()
                 .border_color(theme::secondary_border())
                 .bg(rgba8(0, 0, 0, 0.5))
@@ -1474,7 +1474,7 @@ fn tooltip_box(label: SharedString, level: f32, x: f32, w: f32, from_bottom: f32
                     .relative()
                     .px(px(theme::spacing(4.)))
                     .py(px(theme::spacing(2.)))
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .bg(secondary)
                     .text_color(white(1.))
                     .text_size(px(14.))
@@ -1541,7 +1541,7 @@ fn footer_button(
         .relative()
         .flex_none()
         .size(px(72.))
-        .rounded(px(6.))
+        .rounded(px(crate::big_picture::theme::corner(6.)))
         .child(shadows)
         .child(glyph_el(muted));
     if interactive {
@@ -1699,7 +1699,7 @@ fn filmstrip(
             .h(px(THUMB_H))
             .overflow_hidden()
             .border(px(2.))
-            .rounded(px(8.))
+            .rounded(px(crate::big_picture::theme::corner(8.)))
             .bg(theme::surface())
             .border_color(if active {
                 theme::primary()
@@ -1710,7 +1710,7 @@ fn filmstrip(
             .children(picture.as_ref().and_then(art::Art::image).map(|image| {
                 img(ImageSource::Render(image))
                     .size_full()
-                    .rounded(px(6.))
+                    .rounded(px(crate::big_picture::theme::corner(6.)))
                     .object_fit(ObjectFit::Fill)
             }))
             .when(media.video, |d| {
@@ -1727,7 +1727,7 @@ fn filmstrip(
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded_full()
+                                .rounded(crate::big_picture::theme::pill())
                                 .bg(rgba8(0, 0, 0, 0.6))
                                 .child(icon("play-fill", 14., white(1.))),
                         ),

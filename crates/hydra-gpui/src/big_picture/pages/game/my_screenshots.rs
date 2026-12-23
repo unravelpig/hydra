@@ -314,7 +314,7 @@ pub fn local_tile(
             .absolute()
             .inset_0()
             .size_full()
-            .rounded(px(radius))
+            .rounded(px(crate::big_picture::theme::corner(radius)))
             .object_fit(gpui::ObjectFit::Fill)
     });
     let placeholder = failed.then(|| {
@@ -365,7 +365,7 @@ pub fn local_tile(
         .pr(px(theme::spacing(1.5)))
         .border_1()
         .border_color(white(0.15))
-        .rounded(px(999.))
+        .rounded(px(crate::big_picture::theme::corner(999.)))
         .bg(black(0.55))
         .backdrop_blur(px(10.))
         .text_color(white(0.95))
@@ -379,7 +379,7 @@ pub fn local_tile(
                 .min_w(px(18.))
                 .h(px(18.))
                 .px(px(3.))
-                .rounded(px(999.))
+                .rounded(px(crate::big_picture::theme::corner(999.)))
                 .bg(white(0.9))
                 .text_color(black(1.))
                 .text_size(px(10.))
@@ -408,7 +408,7 @@ pub fn local_tile(
             div()
                 .absolute()
                 .inset_0()
-                .rounded(px(radius))
+                .rounded(px(crate::big_picture::theme::corner(radius)))
                 .overflow_hidden()
                 .bg(black(1.))
                 .children(image)
@@ -696,7 +696,7 @@ pub fn render(
             .gap(px(theme::spacing(3.)))
             .mt(px(1.))
             .p(px(16.))
-            .rounded_b(px(12.))
+            .rounded_b(px(crate::big_picture::theme::corner(12.)))
             .bg(theme::secondary());
         if show_grid {
             // the lightbox's entries, on the uploads feed's paging
@@ -753,7 +753,7 @@ pub fn render(
                     .items_center()
                     .justify_center()
                     .p(px(16.))
-                    .rounded_t(px(12.))
+                    .rounded_t(px(crate::big_picture::theme::corner(12.)))
                     .bg(theme::secondary())
                     .child(
                         super::super::library::hero::tight_line(16., 16.)
@@ -1067,7 +1067,7 @@ fn thumbnail(
             .px(px(theme::SPACING_UNIT))
             .border_1()
             .border_color(white(0.15))
-            .rounded(px(6.))
+            .rounded(px(crate::big_picture::theme::corner(6.)))
             .bg(black(0.4))
             .backdrop_blur(px(8.))
             .shadow(vec![css_shadow(0., 2., 4., black(0.2))])
@@ -1134,7 +1134,7 @@ fn thumbnail(
             div()
                 .absolute()
                 .inset_0()
-                .rounded(px(10.))
+                .rounded(px(crate::big_picture::theme::corner(10.)))
                 .overflow_hidden()
                 .bg(black(1.))
                 .children(picture)

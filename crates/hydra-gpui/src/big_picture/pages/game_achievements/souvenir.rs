@@ -62,7 +62,7 @@ pub fn render(open: &Open, on_close: Handler, window: &mut Window) -> AnyElement
             .w(px(w as f32 / scale))
             .h(px(h as f32 / scale))
             .overflow_hidden()
-            .rounded(px(16.))
+            .rounded(px(crate::big_picture::theme::corner(16.)))
             .bg(theme::surface())
             .shadow(vec![css_shadow(0., 24., 64., rgba8(0, 0, 0, 0.55))])
             // the frame's pointer-down isn't the overlay's own
@@ -70,7 +70,7 @@ pub fn render(open: &Open, on_close: Handler, window: &mut Window) -> AnyElement
             .child(
                 img(ImageSource::Render(image))
                     .size_full()
-                    .rounded(px(16.))
+                    .rounded(px(crate::big_picture::theme::corner(16.)))
                     .object_fit(ObjectFit::Fill),
             )
     });

@@ -15,9 +15,17 @@ pub fn quantize_alpha(a: f32) -> f32 {
     (a.clamp(0.0, 1.0) * 255.0).round() / 255.0
 }
 
+/// The ink, `part` of the way from black (white, but for the handheld
+/// layout's looks).
+fn ink(part: u8, a: f32) -> Rgba {
+    let (r, g, b) = crate::big_picture::handheld::looks::used().ink;
+    let of = |v: u8| ((u16::from(v) * u16::from(part) + 127) / 255) as u8;
+    rgba8(of(r), of(g), of(b), a)
+}
+
 /// `rgba(255, 255, 255, a)` with an 8-bit alpha.
 pub fn white(a: f32) -> Rgba {
-    rgba8(255, 255, 255, a)
+    ink(255, a)
 }
 
 /// `rgba(0, 0, 0, a)` with an 8-bit alpha.
@@ -32,6 +40,25 @@ pub fn with_alpha(c: Rgba, a: f32) -> Rgba {
 
 /// `--font-space-grotesk`
 pub const FONT: &str = "Space Grotesk";
+
+/// The font in use: the handheld layout's looks may have their own.
+pub fn font() -> &'static str {
+    if crate::big_picture::handheld::looks::used().pixel_font {
+        "Hydra Pixel"
+    } else {
+        FONT
+    }
+}
+
+/// A corner's radius in the look in use.
+pub fn corner(radius: f32) -> f32 {
+    radius * crate::big_picture::handheld::looks::used().corners
+}
+
+/// `rounded-full` in the look in use: square where every corner is.
+pub fn pill() -> gpui::Pixels {
+    gpui::px(corner(9999.))
+}
 
 /// The fonts behind Space Grotesk: the platform's sans-serif (Arial on
 /// Windows, Helvetica on macOS, the fontconfig default elsewhere), then the
@@ -63,7 +90,7 @@ const FONT_FALLBACKS: &[&str] = &[
 /// The window's font: Space Grotesk with [`FONT_FALLBACKS`] behind it.
 pub fn root_font<E: gpui::Styled>(mut el: E) -> E {
     let style = el.text_style();
-    style.font_family = Some(FONT.into());
+    style.font_family = Some(font().into());
     style.font_fallbacks = Some(gpui::FontFallbacks::from_fonts(
         FONT_FALLBACKS.iter().map(|f| f.to_string()).collect(),
     ));
@@ -103,7 +130,7 @@ pub const WINDOW_BACKGROUND: u32 = 0x0a0a0a;
 
 /// `--primary`
 pub fn primary() -> Rgba {
-    rgba8(255, 255, 255, 1.0)
+    white(1.0)
 }
 /// `--secondary`
 pub fn secondary() -> Rgba {
@@ -179,11 +206,11 @@ pub fn surface() -> Rgba {
 }
 /// `--text`
 pub fn text() -> Rgba {
-    rgba8(206, 206, 206, 1.0)
+    ink(206, 1.0)
 }
 /// `--text-secondary`
 pub fn text_secondary() -> Rgba {
-    rgba8(131, 131, 131, 1.0)
+    ink(131, 1.0)
 }
 /// `--text-error`
 pub fn text_error() -> Rgba {
@@ -214,7 +241,7 @@ pub fn border() -> Rgba {
 }
 /// `--secondary-border`
 pub fn secondary_border() -> Rgba {
-    rgba8(255, 255, 255, 0.1)
+    white(0.1)
 }
 /// `--tertiary-border`
 pub fn tertiary_border() -> Rgba {
@@ -226,11 +253,11 @@ pub fn error_border() -> Rgba {
 }
 /// `--primary-hover`
 pub fn primary_hover() -> Rgba {
-    rgba8(255, 255, 255, 0.8)
+    white(0.8)
 }
 /// `--secondary-hover`
 pub fn secondary_hover() -> Rgba {
-    rgba8(255, 255, 255, 0.15)
+    white(0.15)
 }
 /// `--tertiary-hover`
 pub fn tertiary_hover() -> Rgba {

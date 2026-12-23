@@ -57,8 +57,8 @@ pub fn render(url: &str, dialog_width: f32, window: &mut Window) -> Option<AnyEl
                     .left_0()
                     .w(px(w))
                     .h(px(h))
-                    .rounded_tl(px(theme::spacing(3.) - 1.))
-                    .rounded_tr(px(theme::spacing(3.) - 1.)),
+                    .rounded_tl(px(crate::big_picture::theme::corner(theme::spacing(3.) - 1.)))
+                    .rounded_tr(px(crate::big_picture::theme::corner(theme::spacing(3.) - 1.))),
             )
             // ::after: linear-gradient(180deg, transparent, var(--background))
             .child(div().absolute().inset_0().bg(gpui::linear_gradient(
@@ -71,7 +71,7 @@ pub fn render(url: &str, dialog_width: f32, window: &mut Window) -> Option<AnyEl
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(theme::spacing(3.)))
+                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(3.))))
                     .border_t_1()
                     .border_color(theme::white(0.2)),
             )

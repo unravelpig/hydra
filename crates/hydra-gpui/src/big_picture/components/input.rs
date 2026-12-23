@@ -312,7 +312,7 @@ impl Input<'_> {
             })
             .when(icon_right && !collapsed, |d| d.pr(px(46.)))
             .when(disabled, |d| d.opacity(0.5))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .border_1()
             .border_color(border)
             .bg(if collapsed {

@@ -178,7 +178,7 @@ fn render_approval(window: &mut Window) {
                     .items_center()
                     .gap(px(theme::spacing(3.)))
                     .p(px(theme::spacing(4.)))
-                    .rounded(px(theme::spacing(2.)))
+                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                     .child(icon(glyph, size, color))
                     .child(div().text_color(color).child(text))
             };
@@ -246,7 +246,7 @@ fn render_approval(window: &mut Window) {
                                 .p(px(theme::spacing(3.5)))
                                 .border_1()
                                 .border_color(theme::white(0.2))
-                                .rounded(px(theme::spacing(2.)))
+                                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                                 .bg(theme::black(0.2))
                                 .text_color(theme::text())
                                 .whitespace_nowrap()

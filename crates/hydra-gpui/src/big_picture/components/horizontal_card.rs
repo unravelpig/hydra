@@ -41,7 +41,7 @@ impl HorizontalCard {
             .flex()
             .flex_col()
             .items_center()
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .border_1()
             .border_color(gpui::transparent_black())
             .transitions(|t| t.bg(ease()).border_color(ease()))
@@ -56,12 +56,12 @@ impl HorizontalCard {
                     .flex_none()
                     .w(px(IMAGE_W))
                     .h(px(IMAGE_H))
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .overflow_hidden()
                     .children(picture.image().map(|image| {
                         img(ImageSource::Render(image))
                             .size_full()
-                            .rounded(px(theme::SPACING_UNIT))
+                            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                             .object_fit(ObjectFit::Fill)
                     })),
             )

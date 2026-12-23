@@ -13,7 +13,8 @@
 mod data;
 mod hero;
 
-pub(in crate::big_picture) use hero::story_hours;
+pub(crate) use hero::{story_hours, story_version};
+pub(in crate::big_picture) use hero::{note_button, note_line};
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -52,6 +53,7 @@ const TRENDING_GAMES_CAROUSEL_REGION_ID: &str = "home-trending-games-carousel";
 const WEEKLY_GAMES_CAROUSEL_REGION_ID: &str = "home-weekly-games-carousel";
 /// Handhelds: the library's last played games, above the store's rows.
 const RECENT_GAMES_CAROUSEL_REGION_ID: &str = "home-recent-games-carousel";
+const SHELVES_CAROUSEL_REGION_ID: &str = "home-shelves-carousel";
 /// Handhelds: the width of "Continue Playing"'s covers.
 const RECENT_CARD_W: f32 = 246.;
 /// How many games "Continue Playing" shows.
@@ -123,6 +125,7 @@ fn weekly_item_id(game: &HomeGame) -> String {
 enum Section {
     Hero,
     Recent,
+    Shelves,
     Weekly,
     Trending,
     Challenge,
@@ -134,6 +137,7 @@ impl Section {
         match self {
             Section::Hero => "hero",
             Section::Recent => "recent",
+            Section::Shelves => "collections",
             Section::Weekly => "weekly",
             Section::Trending => "trending",
             Section::Challenge => "challenge",
@@ -230,6 +234,7 @@ pub struct HomePage {
     /// layout, the running game.
     recent_of: Option<(std::rc::Rc<Vec<LibraryGame>>, bool, Option<String>)>,
     rows_seen: RowsSeen,
+    shelves_carousel: FocusCarouselState,
     scroll: ScrollHandle,
     hero: super::library::hero::HeroState,
     hero_adding: bool,
@@ -279,6 +284,10 @@ fn settings_explorer_access(
 
 fn recent_access(root: &mut BigPicture) -> &mut FocusCarouselState {
     &mut root.pages.home.recent_carousel
+}
+
+fn shelves_access(root: &mut BigPicture) -> &mut FocusCarouselState {
+    &mut root.pages.home.shelves_carousel
 }
 
 fn weekly_access(root: &mut BigPicture) -> &mut FocusCarouselState {
@@ -369,6 +378,7 @@ impl HomePage {
             recent_of: None,
             rows_seen: RowsSeen::default(),
             recent_carousel: Default::default(),
+            shelves_carousel: Default::default(),
             scroll: ScrollHandle::new(),
             hero: Default::default(),
             hero_adding: false,
@@ -476,6 +486,11 @@ impl HomePage {
         }
         if !self.recent.is_empty() {
             sections.push(Section::Recent);
+        }
+        if crate::big_picture::handheld::enabled()
+            && !crate::big_picture::library::games().is_empty()
+        {
+            sections.push(Section::Shelves);
         }
         if !self.weekly.is_empty() {
             sections.push(Section::Weekly);
@@ -866,6 +881,7 @@ impl HomePage {
         self.rows_seen.look(
             &[
                 (RECENT_GAMES_CAROUSEL_REGION_ID, self.recent.len()),
+                (SHELVES_CAROUSEL_REGION_ID, crate::services::shelves::version() as usize),
                 (WEEKLY_GAMES_CAROUSEL_REGION_ID, self.weekly.len()),
                 (TRENDING_GAMES_CAROUSEL_REGION_ID, self.hot.len()),
                 (HARD_PLATINUMS_GRID_REGION_ID, self.hard_platinums.len()),
@@ -878,6 +894,7 @@ impl HomePage {
                 let region = match section {
                     Section::Hero => return None,
                     Section::Recent => RECENT_GAMES_CAROUSEL_REGION_ID,
+                    Section::Shelves => SHELVES_CAROUSEL_REGION_ID,
                     Section::Weekly => WEEKLY_GAMES_CAROUSEL_REGION_ID,
                     Section::Trending => TRENDING_GAMES_CAROUSEL_REGION_ID,
                     Section::Challenge => HARD_PLATINUMS_GRID_REGION_ID,
@@ -1002,6 +1019,12 @@ impl HomePage {
                                 _ => hero::ACTIONS_REGION_ID.into(),
                             };
                             rows.push(self.render_challenge(&up, inner_w, window));
+                            continue;
+                        }
+                        Section::Shelves => {
+                            let up = previous_above(section);
+                            let down = next_below(section);
+                            rows.push(self.render_shelves(&up, down, inner_w, window));
                             continue;
                         }
                         Section::Recent => (
@@ -1227,6 +1250,91 @@ impl HomePage {
                 .child(carousel)
                 .into_any_element(),
         )
+    }
+
+    /// The player's collections (the handheld layout), and the way to their
+    /// list at the end.
+    fn render_shelves(
+        &mut self,
+        up: &FocusOverrideTarget,
+        down: Option<FocusOverrideTarget>,
+        width: f32,
+        window: &mut Window,
+    ) -> AnyElement {
+        use crate::services::shelves::{self, Shelf};
+        let shelves: Vec<Shelf> = shelves::all()
+            .iter()
+            .filter(|shelf| shelf.shown)
+            .cloned()
+            .collect();
+        let count = shelves.len() + 1;
+        let manage = Handler::new(|_, cx| crate::big_picture::handheld::dialogs::manage_shelves(cx));
+        let items = (0..count)
+            .map(|index| {
+                let shelf = shelves.get(index);
+                let item_id = format!("home-shelf-{}", shelf.map_or("manage", |s| s.id.as_str()));
+                let mut overrides = FocusOverrides::new();
+                if index == 0 {
+                    overrides.set(
+                        FocusDirection::Left,
+                        Some(nav::get_item_focus_target(nav_ids::sidebar_item_ids::HOME)),
+                    );
+                }
+                if index + 1 == count {
+                    overrides.set(FocusDirection::Right, Some(FocusOverrideTarget::Block));
+                }
+                overrides.set(FocusDirection::Up, Some(up.clone()));
+                if let Some(down) = &down {
+                    overrides.set(FocusDirection::Down, Some(down.clone()));
+                }
+                CarouselItem {
+                    item_id,
+                    title: shelf.map_or_else(manage_label, Shelf::label),
+                    image_url: None,
+                    download_source_count: 0,
+                    badge: None,
+                    overrides,
+                    on_activate: match shelf {
+                        Some(shelf) => {
+                            let tab = format!("{}{}", shelves::TAB_PREFIX, shelf.id);
+                            Handler::new(move |_, cx| {
+                                super::library::open_tab(&tab, cx);
+                            })
+                        }
+                        None => manage.clone(),
+                    },
+                    on_context_menu: None,
+                }
+            })
+            .collect();
+        let away = self.rows_seen.away(SHELVES_CAROUSEL_REGION_ID);
+        let carousel = FocusCarousel {
+            title: Some(crate::big_picture::components::exact("Collections")),
+            region_id: SHELVES_CAROUSEL_REGION_ID.to_string(),
+            variant: CardVariant::Horizontal,
+            card_width: SHELF_W,
+            width,
+            show_right_fade: true,
+            items,
+            access: shelves_access,
+        }
+        .render_with(
+            crate::big_picture::components::focus_carousel::CarouselOptions {
+                away,
+                virtual_card_height: Some(SHELF_H),
+                card: Some(std::rc::Rc::new(move |index, _, visible, window| {
+                    shelf_card(shelves.get(index), visible, window)
+                })),
+                ..Default::default()
+            },
+            &mut self.shelves_carousel,
+            window,
+        );
+        div()
+            .px(px(theme::spacing(16.)))
+            .pb(px(theme::spacing(16.)))
+            .child(carousel)
+            .into_any_element()
     }
 
     /// The challenge section: the title and the grid.
@@ -1518,6 +1626,119 @@ impl HomePage {
         crate::big_picture::components::modal::layer_portal(modal);
         None
     }
+}
+
+const SHELF_W: f32 = 316.;
+const SHELF_H: f32 = 164.;
+
+fn manage_label() -> SharedString {
+    crate::app::tr_or("big_picture.shelves_manage", "Your collections")
+}
+
+/// A collection: its name, how many games it has, and its first covers
+/// one over the other. `None`: the way to the list of them all.
+fn shelf_card(
+    shelf: Option<&crate::services::shelves::Shelf>,
+    visible: bool,
+    window: &mut Window,
+) -> AnyElement {
+    use crate::big_picture::components::{icon, outline};
+    use gpui::{StyledImage as _, prelude::FluentBuilder as _};
+    const COVER_W: f32 = 84.;
+    const COVER_H: f32 = 126.;
+    const STEP: f32 = 30.;
+    let covers: Vec<AnyElement> = shelf
+        .map(|shelf| {
+            let last = shelf.covers.len().saturating_sub(1);
+            shelf
+                .covers
+                .iter()
+                .enumerate()
+                // (the first on top: the last is drawn first)
+                .rev()
+                .map(|(index, url)| {
+                    let small = index as f32 * 9.;
+                    let (w, h) = (COVER_W - small * 0.667, COVER_H - small);
+                    let picture = cover_art_at(url, w, h, window, None).image();
+                    div()
+                        .absolute()
+                        .right(px(18. + (last - index) as f32 * STEP))
+                        .top(px((SHELF_H - h) / 2.))
+                        .w(px(w))
+                        .h(px(h))
+                        .overflow_hidden()
+                        .rounded(px(theme::corner(8.)))
+                        .bg(theme::secondary())
+                        .border_1()
+                        .border_color(theme::shade(0.9))
+                        .children(picture.map(|image| {
+                            gpui::img(gpui::ImageSource::Render(image))
+                                .size_full()
+                                .rounded(px(theme::corner(7.)))
+                                .object_fit(gpui::ObjectFit::Cover)
+                        }))
+                        .into_any_element()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let (title, line) = match shelf {
+        Some(shelf) => (
+            shelf.label(),
+            crate::big_picture::handheld::dialogs::count_label(shelf.games.len()),
+        ),
+        None => (
+            manage_label(),
+            crate::app::tr_or("big_picture.shelves_manage_line", "New, show or delete"),
+        ),
+    };
+    div()
+        .relative()
+        .w(px(SHELF_W))
+        .h(px(SHELF_H))
+        .rounded(px(theme::corner(18.)))
+        .bg(theme::white(0.05))
+        .border_1()
+        .border_color(theme::white(0.08))
+        .children(covers)
+        .child(
+            div()
+                .absolute()
+                .left(px(20.))
+                .top(px(18.))
+                .bottom(px(18.))
+                .w(px(if shelf.is_some() { 124. } else { 260. }))
+                .flex()
+                .flex_col()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(20.))
+                        .line_height(px(25.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(theme::white(1.))
+                        .child(title),
+                )
+                .child(if shelf.is_some() {
+                    div()
+                        .text_size(px(15.))
+                        .line_height(px(19.))
+                        .text_color(theme::white(0.6))
+                        .child(line)
+                } else {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .text_size(px(15.))
+                        .line_height(px(19.))
+                        .text_color(theme::white(0.6))
+                        .child(icon("plus-circle", 26., crate::big_picture::handheld::accent()))
+                        .child(line)
+                }),
+        )
+        .when(visible, |d| d.child(outline(3., 3., 18., theme::white(1.))))
+        .into_any_element()
 }
 
 /// The challenge grid's navigation overrides from the items' last

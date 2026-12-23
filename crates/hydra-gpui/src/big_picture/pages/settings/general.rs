@@ -472,7 +472,7 @@ fn language_section(window: &mut Window) -> AnyElement {
         .min_w(px(240.))
         .h(px(40.))
         .px(px(theme::spacing(4.)))
-        .rounded(px(theme::SPACING_UNIT))
+        .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
         .bg(theme::secondary())
         .border_1()
         .border_color(theme::secondary_border())
@@ -496,7 +496,7 @@ fn language_section(window: &mut Window) -> AnyElement {
                     .w(px(24.))
                     .h(px(16.))
                     .flex_none()
-                    .rounded(px(2.))
+                    .rounded(px(crate::big_picture::theme::corner(2.)))
                 }))
                 .child(
                     div()

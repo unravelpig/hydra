@@ -414,13 +414,13 @@ pub fn render(
                 .relative()
                 .w(px(surface_w))
                 .h(px(surface_h))
-                .rounded(px(8.))
+                .rounded(px(crate::big_picture::theme::corner(8.)))
                 .cursor_pointer()
                 .map(|d| match picture.as_ref().and_then(art::Art::image) {
                     Some(image) => d.child(
                         img(ImageSource::Render(image))
                             .size_full()
-                            .rounded(px(8.))
+                            .rounded(px(crate::big_picture::theme::corner(8.)))
                             .object_fit(ObjectFit::Fill),
                     ),
                     // the placeholder
@@ -475,7 +475,7 @@ pub fn render(
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded_full()
+                                    .rounded(crate::big_picture::theme::pill())
                                     .bg(crate::theme::black(0.6))
                                     .child(icon("play-fill", 28., white(1.))),
                             ),
@@ -541,7 +541,7 @@ pub fn render(
                 .flex_none()
                 .w(px(size + (active_w - size) * level))
                 .h(px(size))
-                .rounded_full()
+                .rounded(crate::big_picture::theme::pill())
                 .bg(rgba8(grey as u8, grey as u8, grey as u8, 1.))
                 .cursor_pointer()
                 .on_click(move |_, _, cx| select(Some(index), 0, cx))

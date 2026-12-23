@@ -326,7 +326,7 @@ fn track(level: u8, dimmed: bool) -> AnyElement {
                 .relative()
                 .flex_1()
                 .h(px(8.))
-                .rounded(px(4.))
+                .rounded(px(crate::big_picture::theme::corner(4.)))
                 .bg(theme::white(0.12))
                 .child(
                     div()
@@ -335,7 +335,7 @@ fn track(level: u8, dimmed: bool) -> AnyElement {
                         .top_0()
                         .bottom_0()
                         .w(gpui::relative(f32::from(level) / 100.))
-                        .rounded(px(4.))
+                        .rounded(px(crate::big_picture::theme::corner(4.)))
                         .bg(theme::white(if dimmed { 0.35 } else { 0.9 })),
                 ),
         )
@@ -499,7 +499,7 @@ pub(super) fn panel(children: Vec<AnyElement>) -> AnyElement {
         .gap(px(theme::spacing(4.)))
         .w_full()
         .p(px(20.))
-        .rounded(px(18.))
+        .rounded(px(crate::big_picture::theme::corner(18.)))
         .bg(theme::white(0.045))
         .border_1()
         .border_color(theme::white(0.07))
@@ -571,6 +571,7 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
             }
         }
         Part::Style => {
+            rows.extend(player::look_ids());
             rows.push(row(&[player::ACCENT]));
             rows.push(row(&[player::BACKGROUND]));
             rows.extend(player::home_row_ids());
@@ -764,7 +765,7 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                             .relative()
                             .w_full()
                             .h(px(8.))
-                            .rounded(px(4.))
+                            .rounded(px(crate::big_picture::theme::corner(4.)))
                             .bg(theme::white(0.12))
                             .child(
                                 div()
@@ -773,7 +774,7 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                                     .top_0()
                                     .bottom_0()
                                     .w(gpui::relative(fraction.clamp(0., 1.)))
-                                    .rounded(px(4.))
+                                    .rounded(px(crate::big_picture::theme::corner(4.)))
                                     .bg(if fraction > 0.9 {
                                         theme::error()
                                     } else {

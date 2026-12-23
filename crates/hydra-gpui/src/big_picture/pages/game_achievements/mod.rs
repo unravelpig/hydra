@@ -1174,7 +1174,7 @@ fn bar(width: Option<f32>, fraction: f32) -> gpui::Div {
     div()
         .relative()
         .h(px(6.))
-        .rounded(px(300.))
+        .rounded(px(crate::big_picture::theme::corner(300.)))
         .bg(white(0.12))
         .map(|d| match width {
             Some(w) => d.w(px(w)).flex_none().overflow_hidden(),
@@ -1187,7 +1187,7 @@ fn bar(width: Option<f32>, fraction: f32) -> gpui::Div {
                 .left_0()
                 .h_full()
                 .w(gpui::relative(fraction.clamp(0., 1.)))
-                .rounded(px(300.))
+                .rounded(px(crate::big_picture::theme::corner(300.)))
                 .bg(theme::text()),
         )
 }
@@ -1228,7 +1228,7 @@ fn summary(unlocked: usize, total: usize, bar_width: f32, has_navigated: bool) -
                 .items_center()
                 .gap(px(16.))
                 .p(px(16.))
-                .rounded(px(12.))
+                .rounded(px(crate::big_picture::theme::corner(12.)))
                 .bg(theme::secondary())
                 .child(
                     div()
@@ -1237,7 +1237,7 @@ fn summary(unlocked: usize, total: usize, bar_width: f32, has_navigated: bool) -
                         .items_center()
                         .justify_center()
                         .size(px(80.))
-                        .rounded(px(8.))
+                        .rounded(px(crate::big_picture::theme::corner(8.)))
                         .border_1()
                         .border_color(white(0.1))
                         .bg(theme::background())
@@ -1246,7 +1246,7 @@ fn summary(unlocked: usize, total: usize, bar_width: f32, has_navigated: bool) -
                             Some(image) => d.child(
                                 img(ImageSource::Render(image))
                                     .size_full()
-                                    .rounded(px(7.))
+                                    .rounded(px(crate::big_picture::theme::corner(7.)))
                                     .object_fit(ObjectFit::Fill),
                             ),
                             None if picture.is_none() => {

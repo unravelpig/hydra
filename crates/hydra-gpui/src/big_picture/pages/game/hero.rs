@@ -35,6 +35,8 @@ pub fn height(window: &Window) -> f32 {
 
 /// "Close Game", beside "Return to Game" (the handheld layout).
 const CLOSE_GAME_ID: &str = "game-hero-close-game";
+/// The note on the game.
+const NOTE_ID: &str = "game-hero-note";
 
 
 pub struct HeroProps<'a> {
@@ -212,7 +214,7 @@ fn overlay_content(
                 .max_w(px(512.))
                 .text_size(px(14.))
                 .line_height(theme::normal_line_height(14.))
-                .text_color(crate::theme::white(0.8))
+                .text_color(theme::white(0.8))
                 .child(description),
         )
         .child(actions(props, dominant, window))
@@ -281,7 +283,7 @@ fn handheld_content(
                         div()
                             .text_size(px(17.))
                             .line_height(theme::normal_line_height(17.))
-                            .text_color(crate::theme::white(0.72))
+                            .text_color(theme::white(0.72))
                             .child(facts.join("  ·  ")),
                     )
                 })
@@ -293,11 +295,21 @@ fn handheld_content(
                             .overflow_hidden()
                             .text_size(px(18.))
                             .line_height(px(26.))
-                            .text_color(crate::theme::white(0.86))
+                            .text_color(theme::white(0.86))
                             .child(description),
                     )
                 })
-                .child(div().pt(px(theme::spacing(2.))).child(actions(props, dominant, window))),
+                .child(div().pt(px(theme::spacing(2.))).children(
+                    props
+                        .operational
+                        .and_then(|game| crate::services::game_notes::of(game.id()))
+                        .map(|note| {
+                            div()
+                                .mb(px(theme::spacing(4.)))
+                                .child(super::super::home::note_line(&note))
+                        }),
+                )
+                .child(actions(props, dominant, window))),
         )
         .when(!cards.is_empty(), |d| {
             d.child(
@@ -361,10 +373,10 @@ pub(in crate::big_picture) fn stat_card_sized(
         .min_w_0()
         .gap(px(theme::spacing(2.5) * k))
         .p(px(20. * k))
-        .rounded(px(18. * k))
+        .rounded(px(crate::big_picture::theme::corner(18. * k)))
         .bg(crate::theme::rgba8(16, 17, 20, 0.86))
         .border_1()
-        .border_color(crate::theme::white(0.08))
+        .border_color(theme::white(0.08))
         .child(
             div()
                 .flex()
@@ -372,8 +384,8 @@ pub(in crate::big_picture) fn stat_card_sized(
                 .gap(px(theme::spacing(2.)))
                 .text_size(px(if compact { 13. } else { 15. }))
                 .line_height(theme::normal_line_height(if compact { 13. } else { 15. }))
-                .text_color(crate::theme::white(0.7))
-                .child(icon(icon_name, 18. * k, crate::theme::white(0.7)))
+                .text_color(theme::white(0.7))
+                .child(icon(icon_name, 18. * k, theme::white(0.7)))
                 .child(label),
         )
         .child(
@@ -395,7 +407,7 @@ pub(in crate::big_picture) fn stat_card_sized(
                         .text_color(if accent {
                             crate::big_picture::handheld::accent()
                         } else {
-                            crate::theme::white(1.)
+                            theme::white(1.)
                         })
                         .child(value),
                 )
@@ -405,7 +417,7 @@ pub(in crate::big_picture) fn stat_card_sized(
                             .pb(px(3. * k))
                             .text_size(px(if compact { 13. } else { 16. }))
                             .line_height(theme::normal_line_height(if compact { 13. } else { 16. }))
-                            .text_color(crate::theme::white(0.7))
+                            .text_color(theme::white(0.7))
                             .child(unit),
                     )
                 }),
@@ -416,8 +428,8 @@ pub(in crate::big_picture) fn stat_card_sized(
                     .relative()
                     .w_full()
                     .h(px(if compact { 3. } else { 4. }))
-                    .rounded_full()
-                    .bg(crate::theme::white(0.14))
+                    .rounded(crate::big_picture::theme::pill())
+                    .bg(theme::white(0.14))
                     .child(
                         div()
                             .absolute()
@@ -425,7 +437,7 @@ pub(in crate::big_picture) fn stat_card_sized(
                             .left_0()
                             .h_full()
                             .w(gpui::relative(progress.clamp(0., 1.)))
-                            .rounded_full()
+                            .rounded(crate::big_picture::theme::pill())
                             .bg(crate::big_picture::handheld::accent()),
                     ),
             )
@@ -438,7 +450,7 @@ pub(in crate::big_picture) fn stat_card_sized(
                     .text_ellipsis()
                     .text_size(px(if compact { 12. } else { 14. }))
                     .line_height(theme::normal_line_height(if compact { 12. } else { 14. }))
-                    .text_color(crate::theme::white(0.62))
+                    .text_color(theme::white(0.62))
                     .child(note),
             )
         })
@@ -871,12 +883,16 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
     // order (the spatial search lost its way between the icon buttons)
     let (mut primary, mut download_options, mut achievements, mut settings, mut cloud, mut favorite) =
         (primary, download_options, achievements, settings, cloud, favorite);
+    let mut note = game.filter(|_| handheld).map(|game| {
+        super::super::home::note_button(NOTE_ID, game, FocusOverrides::new())
+    });
     if handheld {
         let mut row: Vec<&mut Button> = [
             primary.as_mut(),
             download_options.as_mut(),
             achievements.as_mut(),
             settings.as_mut(),
+            note.as_mut(),
             cloud.as_mut(),
             favorite.as_mut(),
         ]
@@ -908,6 +924,7 @@ fn actions(props: &HeroProps, dominant: Option<Rgba>, window: &mut Window) -> An
             // the translucent buttons' labels are grayscale (no opaque box under
             // them in their layer), the primary's LCD
             .children(settings.map(|b| div().grayscale_text().child(b.render(window))))
+            .children(note.map(|b| b.render(window)))
             .children(cloud.map(|b| div().grayscale_text().child(b.render(window))))
             .children(favorite.map(|b| div().grayscale_text().child(b.render(window))))
             .into_any_element()

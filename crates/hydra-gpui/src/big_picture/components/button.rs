@@ -482,7 +482,7 @@ impl Button {
             })
             .when_some(self.min_width, |d, w| d.min_w(px(w)))
             .when(self.full_width, |d| d.w_full())
-            .rounded(px(radius))
+            .rounded(px(crate::big_picture::theme::corner(radius)))
             .text_color(color)
             .when_some(bg, |d, bg| d.bg(bg))
             .when_some(border, |d, border| d.border_1().border_color(border))

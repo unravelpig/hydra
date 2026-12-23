@@ -353,14 +353,14 @@ fn radio_row(
     let circle = div()
         .flex_none()
         .size(px(16.))
-        .rounded_full()
+        .rounded(crate::big_picture::theme::pill())
         .border_1()
         .border_color(theme::primary())
         .flex()
         .items_center()
         .justify_center()
         .when(checked, |d| {
-            d.child(div().size(px(8.)).rounded_full().bg(theme::primary()))
+            d.child(div().size(px(8.)).rounded(crate::big_picture::theme::pill()).bg(theme::primary()))
         });
     let _ = window;
     FocusItem::new(focus_id)
@@ -375,7 +375,7 @@ fn radio_row(
                 .gap(px(theme::spacing(2.)))
                 .w_full()
                 .p(px(theme::spacing(2.)))
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                 .when(focus_visible, |d| d.bg(theme::secondary()))
                 .transitions(|t| t.bg(ease_in_out_200()))
                 .when(pointer, |d| {

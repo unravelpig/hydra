@@ -156,7 +156,7 @@ impl VerticalGameCard {
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .object_fit(ObjectFit::Fill)
                     .into_any_element(),
             ),
@@ -166,13 +166,13 @@ impl VerticalGameCard {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .bg(theme::secondary())
                     .child(
                         div()
                             .absolute()
                             .inset_0()
-                            .rounded(px(theme::SPACING_UNIT))
+                            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                             .bg(gpui::linear_gradient(
                                 180.,
                                 gpui::linear_color_stop(white(0.08), 0.),
@@ -237,7 +237,7 @@ impl VerticalGameCard {
                         .left(px(-w + 2.62 * w * ease(p)))
                         .w(px(w))
                         .h(px(4.))
-                        .rounded_full()
+                        .rounded(crate::big_picture::theme::pill())
                         .opacity(opacity)
                         .object_fit(ObjectFit::Fill)
                 })
@@ -280,7 +280,7 @@ impl VerticalGameCard {
                     .flex_none()
                     .w(px(100.))
                     .h(px(4.))
-                    .rounded_full()
+                    .rounded(crate::big_picture::theme::pill())
                     .overflow_hidden()
                     .bg(theme::with_alpha(color, color.alpha * 0.2))
                     .child(
@@ -290,7 +290,7 @@ impl VerticalGameCard {
                             .bottom_0()
                             .left_0()
                             .w(px(100. * value))
-                            .rounded_full()
+                            .rounded(crate::big_picture::theme::pill())
                             .bg(color),
                     )
                     .children(shine.flatten()),
@@ -383,7 +383,7 @@ impl VerticalGameCard {
             .flex_none()
             .gap(px(theme::spacing(2.)))
             .w(px(self.width))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .border_1()
             .border_color(gpui::transparent_black())
             .when(lit && !handheld, |d| {
@@ -406,7 +406,7 @@ impl VerticalGameCard {
                             d.h(px(cover_h))
                         }
                     })
-                    .rounded(px(cover_radius))
+                    .rounded(px(crate::big_picture::theme::corner(cover_radius)))
                     .overflow_hidden()
                     .bg(theme::surface())
                     .children(cover_media)

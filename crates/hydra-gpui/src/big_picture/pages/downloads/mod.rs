@@ -743,14 +743,14 @@ impl DownloadsPage {
             .flex_none()
             .w_full()
             .h(px(CARD_H))
-            .rounded(px(RADIUS))
+            .rounded(px(crate::big_picture::theme::corner(RADIUS)))
             .bg(theme::white(0.05))
             .children(picture.map(|image| {
                 img(ImageSource::Render(image))
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(px(RADIUS))
+                    .rounded(px(crate::big_picture::theme::corner(RADIUS)))
                     .object_fit(ObjectFit::Fill)
             }))
             // the art fades under the text
@@ -758,7 +758,7 @@ impl DownloadsPage {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(RADIUS))
+                    .rounded(px(crate::big_picture::theme::corner(RADIUS)))
                     .bg(gpui::linear_gradient(
                         90.,
                         gpui::linear_color_stop(crate::theme::rgba8(8, 10, 12, 0.94), 0.25),
@@ -769,7 +769,7 @@ impl DownloadsPage {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(RADIUS))
+                    .rounded(px(crate::big_picture::theme::corner(RADIUS)))
                     .border_1()
                     .border_color(theme::white(0.08)),
             )
@@ -830,7 +830,7 @@ impl DownloadsPage {
                                         .relative()
                                         .w_full()
                                         .h(px(6.))
-                                        .rounded_full()
+                                        .rounded(crate::big_picture::theme::pill())
                                         .bg(theme::white(0.16))
                                         .child(
                                             div()
@@ -841,7 +841,7 @@ impl DownloadsPage {
                                                 .w(gpui::relative(
                                                     (stats.progress as f32).clamp(0., 1.),
                                                 ))
-                                                .rounded_full()
+                                                .rounded(crate::big_picture::theme::pill())
                                                 .bg(accent),
                                         ),
                                 )
@@ -1231,7 +1231,7 @@ impl DownloadsPage {
                     .relative()
                     .w_full()
                     .h(px(6.))
-                    .rounded_full()
+                    .rounded(crate::big_picture::theme::pill())
                     .overflow_hidden()
                     .bg(super::library::fade(theme::text(), 0.18))
                     .child(
@@ -1241,7 +1241,7 @@ impl DownloadsPage {
                             .bottom_0()
                             .left_0()
                             .w(gpui::relative(progress.clamp(0., 1.)))
-                            .rounded_full()
+                            .rounded(crate::big_picture::theme::pill())
                             // the accent, else the primary
                             .bg(accent),
                     ),
@@ -1362,7 +1362,7 @@ impl DownloadsPage {
             .gap(px(16.))
             .p(px(24.))
             .min_h(px(132.))
-            .rounded(px(12.))
+            .rounded(px(crate::big_picture::theme::corner(12.)))
             .bg(theme::secondary())
             .child(
                 div()
@@ -1481,7 +1481,7 @@ impl DownloadsPage {
                         .w_full()
                         .h(px(128.))
                         .p(px(12.))
-                        .rounded(px(8.))
+                        .rounded(px(crate::big_picture::theme::corner(8.)))
                         .border_1()
                         .border_dashed()
                         .map(|d| {
@@ -1506,7 +1506,7 @@ impl DownloadsPage {
                                 .left(px(-2.))
                                 .right(px(-2.))
                                 .bottom(px(-2.))
-                                .rounded(px(9.))
+                                .rounded(px(crate::big_picture::theme::corner(9.)))
                                 .border_1()
                                 .border_color(if drop_active {
                                     super::library::fade(primary, 0.4)
@@ -1777,7 +1777,7 @@ impl DownloadsPage {
             .flex_none()
             .w(px(cover_w))
             .aspect_ratio(460. / 215.)
-            .rounded(px(8.))
+            .rounded(px(crate::big_picture::theme::corner(8.)))
             .overflow_hidden()
             .bg(theme::surface())
             .children(cover.and_then(|c| c.image()).map(|image| {
@@ -1785,7 +1785,7 @@ impl DownloadsPage {
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(px(8.))
+                    .rounded(px(crate::big_picture::theme::corner(8.)))
                     .object_fit(ObjectFit::Fill)
             }))
             .children(logo.and_then(|l| l.ready()).map(|(image, (w, h))| {
@@ -1818,7 +1818,7 @@ impl DownloadsPage {
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(px(8.))
+                    .rounded(px(crate::big_picture::theme::corner(8.)))
                     .object_fit(ObjectFit::Fill)
             }));
 
@@ -1889,7 +1889,7 @@ impl DownloadsPage {
                         .relative()
                         .w_full()
                         .h(px(6.))
-                        .rounded_full()
+                        .rounded(crate::big_picture::theme::pill())
                         .overflow_hidden()
                         .bg(super::library::fade(theme::text(), 0.18))
                         .child(
@@ -1899,7 +1899,7 @@ impl DownloadsPage {
                                 .bottom_0()
                                 .left_0()
                                 .w(gpui::relative(progress))
-                                .rounded_full()
+                                .rounded(crate::big_picture::theme::pill())
                                 .bg(theme::text()),
                         ),
                 )
@@ -2068,7 +2068,7 @@ impl DownloadsPage {
             .gap(px(32.))
             .w_full()
             .p(px(8.))
-            .rounded(px(12.))
+            .rounded(px(crate::big_picture::theme::corner(12.)))
             .border_1()
             .border_color(border)
             .bg(bg)
@@ -2076,7 +2076,7 @@ impl DownloadsPage {
             .when(crate::big_picture::handheld::enabled(), |d| {
                 d.p(px(14.))
                     .gap(px(24.))
-                    .rounded(px(16.))
+                    .rounded(px(crate::big_picture::theme::corner(16.)))
                     .when(grab_level <= 0., |d| d.bg(theme::white(0.045)))
             })
             // the move-grabbed shadows: a 1px ring at 45% primary, `0 10px 28px`
@@ -2288,11 +2288,11 @@ fn labeled_button(
         .gap(px(32.))
         .h(px(40.))
         .px(px(16.))
-        .rounded(px(if crate::big_picture::handheld::enabled() {
+        .rounded(px(crate::big_picture::theme::corner(if crate::big_picture::handheld::enabled() {
             12.
         } else {
             4.
-        }))
+        })))
         .border_1()
         .border_color(theme::secondary_border())
         .bg(theme::secondary())

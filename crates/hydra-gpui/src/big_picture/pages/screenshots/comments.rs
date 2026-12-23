@@ -937,7 +937,7 @@ fn focus_button(
     let lit = focused || hovered;
     let body = el(lit, focused)
         .relative()
-        .rounded(px(radius))
+        .rounded(px(crate::big_picture::theme::corner(radius)))
         .when(lit && !disabled, |d| d.bg(white(0.1)))
         .when(focused, |d| d.child(outline(2., 2., radius, theme::text())))
         .when(disabled, |d| d.opacity(0.5));
@@ -1101,7 +1101,7 @@ fn comment_item(
                 div()
                     .size(px(40.))
                     .flex_none()
-                    .rounded(px(6.))
+                    .rounded(px(crate::big_picture::theme::corner(6.)))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1114,7 +1114,7 @@ fn comment_item(
         .flex_col()
         .min_w_0()
         .overflow_hidden()
-        .rounded(px(12.))
+        .rounded(px(crate::big_picture::theme::corner(12.)))
         .border_1()
         .border_color(border)
         .bg(bg)
@@ -1230,7 +1230,7 @@ fn list_status(
                     let line = |w: Option<f32>, h: f32, window: &mut Window| {
                         skeleton(2800., window)
                             .h(px(h))
-                            .rounded(px(6.))
+                            .rounded(px(crate::big_picture::theme::corner(6.)))
                             .map(|d| match w {
                                 Some(w) => d.w(px(w)),
                                 None => d.w_full(),
@@ -1239,7 +1239,7 @@ fn list_status(
                     div()
                         .flex()
                         .flex_col()
-                        .rounded(px(12.))
+                        .rounded(px(crate::big_picture::theme::corner(12.)))
                         .border_1()
                         .border_color(white(0.))
                         .bg(theme::secondary())
@@ -1255,7 +1255,7 @@ fn list_status(
                                         .items_center()
                                         .gap(px(8.))
                                         .child(
-                                            skeleton(2800., window).size(px(40.)).rounded(px(6.)),
+                                            skeleton(2800., window).size(px(40.)).rounded(px(crate::big_picture::theme::corner(6.))),
                                         )
                                         .child(
                                             div()
@@ -1282,7 +1282,7 @@ fn list_status(
                                     skeleton(2800., window)
                                         .w(px(112.))
                                         .h(px(28.))
-                                        .rounded(px(8.)),
+                                        .rounded(px(crate::big_picture::theme::corner(8.))),
                                 ),
                         )
                 }))
@@ -1328,7 +1328,7 @@ fn list_status(
                         .items_center()
                         .justify_center()
                         .size(px(56.))
-                        .rounded_full()
+                        .rounded(crate::big_picture::theme::pill())
                         .border_1()
                         .border_color(theme::secondary_border())
                         .bg(white(0.04))
@@ -1435,7 +1435,7 @@ pub fn panel(
                     .gap(px(4.))
                     .px(px(8.))
                     .py(px(2.))
-                    .rounded_full()
+                    .rounded(crate::big_picture::theme::pill())
                     .bg(theme::secondary())
                     .text_color(secondary)
                     .text_size(px(13.))
@@ -1516,7 +1516,7 @@ pub fn panel(
                     } else {
                         theme::secondary_border()
                     })
-                    .rounded(px(8.))
+                    .rounded(px(crate::big_picture::theme::corner(8.)))
                     .text_color(theme::text())
                     .when(nav::pointer_events(), |d| {
                         d.hover(|s| s.border_color(theme::primary()))
@@ -1633,7 +1633,7 @@ fn notice(text: SharedString, sign_in: Option<AnyElement>) -> AnyElement {
         .p(px(10.))
         .border_1()
         .border_color(theme::secondary_border())
-        .rounded(px(8.))
+        .rounded(px(crate::big_picture::theme::corner(8.)))
         .text_color(theme::text_secondary())
         .text_size(px(14.))
         .child(div().when(row, |d| d.flex_1().min_w_0()).child(text))
@@ -1748,7 +1748,7 @@ fn composer(
                     } else {
                         theme::secondary_border()
                     })
-                    .rounded(px(8.))
+                    .rounded(px(crate::big_picture::theme::corner(8.)))
                     .bg(theme::background())
                     .cursor_text()
                     .child(boxed_area_viewport(field, &text, &scroll, px(8.))),

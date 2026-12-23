@@ -365,7 +365,7 @@ fn render_card(
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .rounded(px(4.))
+                .rounded(px(crate::big_picture::theme::corner(4.)))
                 .when(pointer, |d| d.cursor_pointer())
                 .child(
                     // the menu icon, turned 90deg
@@ -452,7 +452,7 @@ fn render_card(
         .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
         .border_1()
         .border_color(theme::white(0.08))
-        .rounded(px(8.))
+        .rounded(px(crate::big_picture::theme::corner(8.)))
         .p(px(16.))
         .flex()
         .flex_col()

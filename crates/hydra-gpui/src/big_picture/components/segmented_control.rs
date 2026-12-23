@@ -173,7 +173,7 @@ impl SegmentedControl {
                 .px(px(theme::spacing(3.)))
                 .border_1()
                 .border_color(gpui::transparent_black())
-                .rounded(px(theme::spacing(1.5)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(1.5))))
                 .text_color(theme::text_secondary())
                 .text_size(px(14.))
                 .line_height(theme::normal_line_height(14.))
@@ -244,7 +244,7 @@ impl SegmentedControl {
             .p(px(theme::SPACING_UNIT))
             .border_1()
             .border_color(theme::secondary_border())
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .bg(theme::background())
             .when(focus_visible, |d| {
                 // color-mix(primary 45%, secondary-border); 0 0 0 1px primary 35%

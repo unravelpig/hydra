@@ -257,7 +257,7 @@ impl DownloadGameModal {
                             div()
                                 .px(px(16.))
                                 .py(px(12.))
-                                .rounded(px(8.))
+                                .rounded(px(crate::big_picture::theme::corner(8.)))
                                 .bg(theme::secondary())
                                 .border_1()
                                 .border_color(theme::secondary_border())

@@ -463,7 +463,7 @@ fn render_target(
                 } else {
                     theme::rgba8(0x1c, 0x1c, 0x1c, 1.)
                 })
-                .rounded(px(8.))
+                .rounded(px(crate::big_picture::theme::corner(8.)))
                 .px(px(12.))
                 .py(px(10.))
                 .when(pointer, |d| d.cursor_pointer())
@@ -488,7 +488,7 @@ fn render_target(
                             .left(px(-2.))
                             .right(px(-2.))
                             .bottom(px(-2.))
-                            .rounded(px(9.))
+                            .rounded(px(crate::big_picture::theme::corner(9.)))
                             .border_1()
                             .border_color(theme::primary()),
                     )
@@ -499,7 +499,7 @@ fn render_target(
                             .left_0()
                             .right_0()
                             .bottom_0()
-                            .rounded(px(7.))
+                            .rounded(px(crate::big_picture::theme::corner(7.)))
                             .border_1()
                             .border_color(theme::primary()),
                     )

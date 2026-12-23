@@ -394,7 +394,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             } else {
                 field_border(keycap_focus)
             })
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .bg(theme::background())
             .text_color(if recording {
                 theme::primary()
@@ -656,7 +656,7 @@ pub fn render(width: f32, window: &mut Window) -> AnyElement {
             .py(px(theme::spacing(2.)))
             .border_1()
             .border_color(field_border(folder_focus))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .bg(theme::background())
             .text_color(theme::text())
             .text_size(px(14.))

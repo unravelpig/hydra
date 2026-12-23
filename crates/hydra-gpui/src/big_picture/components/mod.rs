@@ -96,7 +96,7 @@ pub fn outline_around_border(
         .left(px(-out))
         .right(px(-out))
         .bottom(px(-out))
-        .when(radius > 0., |d| d.rounded(px(radius + width + offset)))
+        .when(radius > 0., |d| d.rounded(px(crate::big_picture::theme::corner(radius + width + offset))))
         .border(px(width))
         .border_color(color)
 }

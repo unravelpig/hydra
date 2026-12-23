@@ -400,7 +400,7 @@ fn render_card(
                 .min_w_0()
                 .h(px(52.))
                 .px(px(theme::spacing(4.)))
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                 .border_1()
                 .border_color(border)
                 .bg(background)
@@ -422,7 +422,7 @@ fn render_card(
                             .w(px(24.))
                             .h(px(16.))
                             .flex_none()
-                            .rounded(px(2.))
+                            .rounded(px(crate::big_picture::theme::corner(2.)))
                         }))
                         .when(option.flag.is_none(), |d| {
                             d.child(icon("globe-hemisphere-west", 18., theme::text()))

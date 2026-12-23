@@ -89,7 +89,7 @@ fn section(id: &'static str, order: f64, el: gpui::Stateful<gpui::Div>) -> AnyEl
         .navigation_overrides(section_overrides(id))
         .wrap(
             el.relative()
-                .rounded(px(12.))
+                .rounded(px(crate::big_picture::theme::corner(12.)))
                 .when(focus_visible, |d| d.child(outline(2., 4., 12., white(1.)))),
         )
         .into_any_element()
@@ -111,7 +111,7 @@ fn title(text: impl Into<SharedString>) -> gpui::Div {
         .items_center()
         .justify_center()
         .p(px(16.))
-        .rounded_t(px(12.))
+        .rounded_t(px(crate::big_picture::theme::corner(12.)))
         .bg(theme::secondary())
         .child(text16(text, theme::text_secondary(), FontWeight::NORMAL))
 }
@@ -124,8 +124,8 @@ fn row(label: impl Into<SharedString>, value: gpui::Div, first: bool, last: bool
         .justify_between()
         .p(px(16.))
         .bg(theme::secondary())
-        .when(first, |d| d.rounded_t(px(12.)))
-        .when(last, |d| d.rounded_b(px(12.)))
+        .when(first, |d| d.rounded_t(px(crate::big_picture::theme::corner(12.))))
+        .when(last, |d| d.rounded_b(px(crate::big_picture::theme::corner(12.))))
         .child(text16(label, theme::text_secondary(), FontWeight::NORMAL))
         .child(value)
 }
@@ -322,7 +322,7 @@ fn protondb(data: &game_data::ProtonDb) -> AnyElement {
             .justify_between()
             .p(px(16.))
             .bg(theme::secondary())
-            .when(last, |d| d.rounded_b(px(12.)))
+            .when(last, |d| d.rounded_b(px(crate::big_picture::theme::corner(12.))))
             .child(meta(mark, label))
             .child(value(text))
     };
@@ -398,7 +398,7 @@ fn how_long_to_beat(list: &[game_data::Hltb]) -> AnyElement {
                     .flex()
                     .justify_center()
                     .p(px(16.))
-                    .rounded_b(px(12.))
+                    .rounded_b(px(crate::big_picture::theme::corner(12.)))
                     .bg(theme::secondary())
                     .child(text16(
                         item.title.clone(),
@@ -421,7 +421,7 @@ fn how_long_to_beat(list: &[game_data::Hltb]) -> AnyElement {
                     .items_center()
                     .justify_center()
                     .p(px(16.))
-                    .rounded_t(px(12.))
+                    .rounded_t(px(crate::big_picture::theme::corner(12.)))
                     .bg(theme::secondary())
                     .child(text16(
                         exact("How Long to Beat"),
@@ -515,7 +515,7 @@ fn controller_support(details: &Obj) -> Option<AnyElement> {
                     .items_center()
                     .justify_center()
                     .p(px(16.))
-                    .rounded_b(px(12.))
+                    .rounded_b(px(crate::big_picture::theme::corner(12.)))
                     .bg(theme::secondary())
                     .child(
                         div()
@@ -550,7 +550,7 @@ fn achievements(
             .items_center()
             .justify_center()
             .p(px(16.))
-            .rounded(px(8.))
+            .rounded(px(crate::big_picture::theme::corner(8.)))
             .bg(rgba8(8, 8, 8, 1.))
             .child(icon(name, 24., theme::text_secondary()))
     };
@@ -585,7 +585,7 @@ fn achievements(
             div()
                 .flex_none()
                 .size(px(56.))
-                .rounded(px(8.))
+                .rounded(px(crate::big_picture::theme::corner(8.)))
                 .shadow(vec![gpui::BoxShadow {
                     color: crate::theme::black(0.25).into(),
                     offset: gpui::point(px(0.), px(4.)),
@@ -597,7 +597,7 @@ fn achievements(
                 .children(picture.and_then(|p| p.image()).map(|image| {
                     img(ImageSource::Render(image))
                         .size_full()
-                        .rounded(px(8.))
+                        .rounded(px(crate::big_picture::theme::corner(8.)))
                         .object_fit(ObjectFit::Fill)
                 }))
                 .into_any_element()
@@ -656,7 +656,7 @@ fn achievements(
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .rounded(px(12.))
+                .rounded(px(crate::big_picture::theme::corner(12.)))
                 .cursor_pointer()
                 .child(
                     div()
@@ -664,7 +664,7 @@ fn achievements(
                         .items_center()
                         .justify_between()
                         .p(px(16.))
-                        .rounded_t(px(12.))
+                        .rounded_t(px(crate::big_picture::theme::corner(12.)))
                         .bg(theme::secondary())
                         .child(text16(
                             exact("Achievements"),
@@ -680,7 +680,7 @@ fn achievements(
                         .items_center()
                         .gap(px(16.))
                         .p(px(16.))
-                        .rounded_b(px(12.))
+                        .rounded_b(px(crate::big_picture::theme::corner(12.)))
                         .bg(theme::secondary())
                         .child(locked_icon("eye"))
                         .child(
@@ -836,8 +836,8 @@ fn requirements(details: &Obj, recommended: bool) -> AnyElement {
             .id(label)
             .px(px(16.))
             .py(px(12.))
-            .when(first, |d| d.rounded_l(px(8.)))
-            .when(!first, |d| d.rounded_r(px(8.)))
+            .when(first, |d| d.rounded_l(px(crate::big_picture::theme::corner(8.))))
+            .when(!first, |d| d.rounded_r(px(crate::big_picture::theme::corner(8.))))
             .when(active, |d| d.bg(theme::secondary()))
             .text_color(if active {
                 theme::text()
@@ -867,9 +867,9 @@ fn requirements(details: &Obj, recommended: bool) -> AnyElement {
                     .bg(theme::secondary())
                     .map(|d| {
                         if empty {
-                            d.rounded(px(12.))
+                            d.rounded(px(crate::big_picture::theme::corner(12.)))
                         } else {
-                            d.rounded_t(px(12.))
+                            d.rounded_t(px(crate::big_picture::theme::corner(12.)))
                         }
                     })
                     .child(text16(
@@ -883,7 +883,7 @@ fn requirements(details: &Obj, recommended: bool) -> AnyElement {
                             .flex_none()
                             .items_center()
                             .p(px(4.))
-                            .rounded(px(12.))
+                            .rounded(px(crate::big_picture::theme::corner(12.)))
                             .bg(rgba8(8, 8, 8, 1.))
                             .child(tab("Minimum", !recommended, true, false))
                             .child(tab("Recommended", recommended, false, true)),
@@ -897,7 +897,7 @@ fn requirements(details: &Obj, recommended: bool) -> AnyElement {
                     .gap(px(16.))
                     .p(px(16.))
                     .bg(theme::secondary())
-                    .when(i + 1 == count, |d| d.rounded_b(px(12.)))
+                    .when(i + 1 == count, |d| d.rounded_b(px(crate::big_picture::theme::corner(12.))))
                     .text_size(px(16.))
                     .line_height(px(20.))
                     .child(
@@ -967,7 +967,7 @@ fn languages(details: &Obj) -> Option<AnyElement> {
                     .justify_between()
                     .gap(px(16.))
                     .p(px(16.))
-                    .rounded_t(px(12.))
+                    .rounded_t(px(crate::big_picture::theme::corner(12.)))
                     .bg(theme::secondary())
                     .child(text16(
                         exact("Languages"),
@@ -1004,7 +1004,7 @@ fn languages(details: &Obj) -> Option<AnyElement> {
                     .gap(px(16.))
                     .p(px(16.))
                     .bg(theme::secondary())
-                    .when(i + 1 == count, |d| d.rounded_b(px(12.)))
+                    .when(i + 1 == count, |d| d.rounded_b(px(crate::big_picture::theme::corner(12.))))
                     .text_size(px(16.))
                     .line_height(px(20.))
                     .font_weight(FontWeight::MEDIUM)

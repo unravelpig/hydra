@@ -7,12 +7,15 @@ use std::time::Instant;
 
 use gpui::{AnyElement, App, IntoElement, ParentElement, SharedString, Styled, Window, div, px};
 
-use crate::big_picture::components::button::{Button, Variant};
+use crate::big_picture::components::button::{Button, Size, Variant};
+use crate::big_picture::components::input::{Input, InputState};
 use crate::big_picture::components::modal::{Modal, ModalMotion, ModalStyle};
 use crate::big_picture::modals::confirmation::{self, ConfirmationModal};
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
+use crate::services::game_notes;
 use crate::services::game_space::{self, Entry, Removal};
+use crate::services::shelves;
 use crate::services::what_to_play::{self, Reason};
 
 const PICK_LAYER: &str = "handheld-pick-layer";
@@ -20,6 +23,15 @@ const PICK_REGION: &str = "handheld-pick-region";
 const PICK_TIMES: &str = "handheld-pick-times";
 const PICK_MORE: &str = "handheld-pick-more";
 const ASK_LAYER: &str = "handheld-ask-layer";
+const TEXT_LAYER: &str = "handheld-text-layer";
+const TEXT_REGION: &str = "handheld-text-region";
+const TEXT_INPUT: &str = "handheld-text-input";
+const TEXT_SAVE: &str = "handheld-text-save";
+const TEXT_CLEAR: &str = "handheld-text-clear";
+const SHELVES_LAYER: &str = "handheld-shelves-layer";
+const SHELVES_REGION: &str = "handheld-shelves-region";
+const SHELVES_SCROLL_ID: &str = "handheld-shelves-scroll";
+const SHELVES_NEW: &str = "handheld-shelves-new";
 /// The times to choose from, in hours.
 const TIMES: [(f64, &str, &str); 4] = [
     (0.5, "half", "Half an hour"),
@@ -33,6 +45,15 @@ enum Kind {
     Pick { time: usize, skip: usize },
     Remove { entry: Entry },
     NoRoom { size: u64, free: u64, go_on: Rc<dyn Fn(&mut App)> },
+    /// The note on a game.
+    Note { key: String, title: String, input: InputState },
+    /// The collections a game is in.
+    InShelves { key: String, title: String },
+    /// A new collection (with a game in it).
+    NewShelf { game: Option<String>, input: InputState },
+    /// Which collections show on Home, and the way to delete one.
+    Shelves,
+    DeleteShelf { id: String, name: SharedString },
 }
 
 struct Dialog {
@@ -43,6 +64,7 @@ struct Dialog {
 }
 
 thread_local! {
+    static SHELVES_SCROLL: gpui::ScrollHandle = gpui::ScrollHandle::new();
     static DIALOG: RefCell<Option<Dialog>> = const { RefCell::new(None) };
 }
 
@@ -103,6 +125,63 @@ pub fn remove(entry: Entry, cx: &mut App) {
 pub fn no_room(size: u64, free: u64, go_on: impl Fn(&mut App) + 'static, cx: &mut App) {
     let go_on = Rc::new(go_on);
     open(Kind::NoRoom { size, free, go_on }, cx);
+}
+
+/// The note on a game: written here, seen where the game is resumed.
+pub fn note(key: &str, title: &str, cx: &mut App) {
+    let input = InputState::new_in(cx);
+    if let Some(note) = game_notes::of(key) {
+        input.set_value(&note.text, cx);
+    }
+    input.info_mut().max_length = Some(game_notes::MAX);
+    open(
+        Kind::Note {
+            key: key.to_string(),
+            title: title.to_string(),
+            input,
+        },
+        cx,
+    );
+}
+
+/// The collections the game goes in.
+pub fn in_shelves(key: &str, title: &str, cx: &mut App) {
+    open(
+        Kind::InShelves {
+            key: key.to_string(),
+            title: title.to_string(),
+        },
+        cx,
+    );
+}
+
+/// The collections: which show, a new one, deleting one.
+pub fn manage_shelves(cx: &mut App) {
+    open(Kind::Shelves, cx);
+}
+
+/// Another dialog in this one's place: what had the focus before the first
+/// gets it back at the end.
+fn go_to(kind: Kind, cx: &mut App) {
+    let mut motion = ModalMotion::new();
+    motion.set_visible(true, Instant::now());
+    DIALOG.with(|dialog| {
+        let mut slot = dialog.borrow_mut();
+        let restore = slot.take().and_then(|dialog| dialog.restore);
+        *slot = Some(Dialog {
+            kind,
+            motion,
+            restore,
+            busy: false,
+        });
+    });
+    redraw(cx);
+}
+
+fn new_shelf(game: Option<String>, cx: &mut App) {
+    let input = InputState::new_in(cx);
+    input.info_mut().max_length = Some(shelves::MAX_NAME);
+    go_to(Kind::NewShelf { game, input }, cx);
 }
 
 /// "148 GB".
@@ -180,12 +259,24 @@ pub fn render(window: &mut Window) {
         Pick(usize, usize),
         Remove(Entry, bool),
         NoRoom(u64, u64, Rc<dyn Fn(&mut App)>),
+        Note(String, String, InputState),
+        InShelves(String, String),
+        NewShelf(Option<String>, InputState),
+        Shelves,
+        DeleteShelf(String, SharedString),
     }
     let shown = DIALOG.with(|dialog| {
         dialog.borrow().as_ref().map(|dialog| match &dialog.kind {
             Kind::Pick { time, skip } => Shown::Pick(*time, *skip),
             Kind::Remove { entry } => Shown::Remove(entry.clone(), dialog.busy),
             Kind::NoRoom { size, free, go_on } => Shown::NoRoom(*size, *free, go_on.clone()),
+            Kind::Note { key, title, input } => {
+                Shown::Note(key.clone(), title.clone(), input.clone())
+            }
+            Kind::InShelves { key, title } => Shown::InShelves(key.clone(), title.clone()),
+            Kind::NewShelf { game, input } => Shown::NewShelf(game.clone(), input.clone()),
+            Kind::Shelves => Shown::Shelves,
+            Kind::DeleteShelf { id, name } => Shown::DeleteShelf(id.clone(), name.clone()),
         })
     });
     let Some(shown) = shown else { return };
@@ -202,6 +293,11 @@ pub fn render(window: &mut Window) {
         Shown::Pick(time, skip) => render_pick(time, skip, &motion, window),
         Shown::Remove(entry, busy) => render_remove(entry, busy, &motion, window),
         Shown::NoRoom(size, free, go_on) => render_no_room(size, free, go_on, &motion, window),
+        Shown::Note(key, title, input) => render_note(key, title, input, &motion, window),
+        Shown::InShelves(key, title) => render_in_shelves(key, title, &motion, window),
+        Shown::NewShelf(game, input) => render_new_shelf(game, input, &motion, window),
+        Shown::Shelves => render_shelves(&motion, window),
+        Shown::DeleteShelf(id, name) => render_delete_shelf(id, name, &motion, window),
     };
     DIALOG.with(|dialog| {
         if let Some(dialog) = dialog.borrow_mut().as_mut() {
@@ -510,6 +606,368 @@ fn render_no_room(
         }),
         loading: false,
         danger: false,
+        close_on_backdrop: true,
+        style: confirmation::style(window),
+        power_buttons: false,
+    }
+    .render(motion, window)
+}
+
+/// A dialog with one line to write: the field, then its buttons.
+fn render_text(
+    title: SharedString,
+    description: SharedString,
+    placeholder: SharedString,
+    input: InputState,
+    save: Handler,
+    clear: Option<(SharedString, Handler)>,
+    on_close: Handler,
+    motion: &ModalMotion,
+    window: &mut Window,
+) -> Option<AnyElement> {
+    let viewport_w = f32::from(window.viewport_size().width);
+    input.info_mut().submit = Some(save.clone());
+    Modal {
+        layer_id: TEXT_LAYER.into(),
+        title,
+        description: Some(description),
+        initial_focus_id: Some(TEXT_INPUT.into()),
+        on_close,
+        close_on_backdrop: false,
+        close_on_b: true,
+        busy: false,
+        style: ModalStyle {
+            width: 640f32.min(viewport_w - 32.),
+            ..ModalStyle::default()
+        },
+        cover_image: None,
+    }
+    .render(motion, window, move |window| {
+        Group::vertical(TEXT_REGION).scope(|| {
+            let field = Input {
+                state: &input,
+                focus_id: TEXT_INPUT,
+                placeholder,
+                icon_left: Some("pencil-simple"),
+                navigation_overrides: None,
+                collapsed: false,
+            }
+            .render(window);
+            let save = Button::new(TEXT_SAVE, tr("text_save", "Save"))
+                .icon("check", 20.)
+                .on_click(save)
+                .render(window);
+            let clear = clear.map(|(label, handler)| {
+                Button::new(TEXT_CLEAR, label)
+                    .variant(Variant::Secondary)
+                    .icon("trash", 20.)
+                    .on_click(handler)
+                    .render(window)
+            });
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .gap(px(theme::spacing(5.)))
+                .w_full()
+                .child(nav::elements::region_probe(TEXT_REGION))
+                .child(field)
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(theme::spacing(3.)))
+                        .child(save)
+                        .children(clear),
+                )
+                .into_any_element()
+        })
+    })
+}
+
+fn render_note(
+    key: String,
+    title: String,
+    input: InputState,
+    motion: &ModalMotion,
+    window: &mut Window,
+) -> Option<AnyElement> {
+    let save = {
+        let (key, input) = (key.clone(), input.clone());
+        Handler::new(move |window, cx| {
+            game_notes::set(&key, &input.value(cx));
+            close(true, window, cx);
+        })
+    };
+    let clear = game_notes::of(&key).map(|_| {
+        (
+            tr("note_delete", "Delete the note"),
+            Handler::new(move |window, cx| {
+                game_notes::set(&key, "");
+                close(true, window, cx);
+            }),
+        )
+    });
+    render_text(
+        tr("note_title", "Where were you?"),
+        tr(
+            "note_description",
+            "A note on {{game}}: it shows when you come back to it",
+        )
+        .replace("{{game}}", &title)
+        .into(),
+        tr("note_placeholder", "I have the key, the east door is next"),
+        input,
+        save,
+        clear,
+        closer(),
+        motion,
+        window,
+    )
+}
+
+fn render_new_shelf(
+    game: Option<String>,
+    input: InputState,
+    motion: &ModalMotion,
+    window: &mut Window,
+) -> Option<AnyElement> {
+    let save = {
+        let input = input.clone();
+        Handler::new(move |window, cx| {
+            // (without a name there is nothing to make: the field stays)
+            if shelves::create(&input.value(cx), game.as_deref()) {
+                if game.is_some() {
+                    close(true, window, cx);
+                } else {
+                    go_to(Kind::Shelves, cx);
+                }
+            }
+        })
+    };
+    render_text(
+        tr("shelf_new", "New collection"),
+        tr("shelf_new_description", "Give it a name"),
+        tr("shelf_placeholder", "For the sofa"),
+        input,
+        save,
+        None,
+        closer(),
+        motion,
+        window,
+    )
+}
+
+/// "12 games".
+pub fn count_label(count: usize) -> SharedString {
+    if count == 1 {
+        tr("shelf_one", "1 game")
+    } else {
+        tr("shelf_some", "{{n}} games")
+            .replace("{{n}}", &count.to_string())
+            .into()
+    }
+}
+
+/// A list of rows in a dialog, one under the other.
+fn render_rows(
+    title: SharedString,
+    description: SharedString,
+    first: String,
+    motion: &ModalMotion,
+    window: &mut Window,
+    rows: impl FnOnce(&mut Window) -> Vec<AnyElement>,
+) -> Option<AnyElement> {
+    let viewport_w = f32::from(window.viewport_size().width);
+    Modal {
+        layer_id: SHELVES_LAYER.into(),
+        title,
+        description: Some(description),
+        initial_focus_id: Some(first),
+        on_close: closer(),
+        close_on_backdrop: true,
+        close_on_b: true,
+        busy: false,
+        style: ModalStyle {
+            width: 720f32.min(viewport_w - 32.),
+            ..ModalStyle::default()
+        },
+        cover_image: None,
+    }
+    .render(motion, window, move |window| {
+        use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
+        let handle = SHELVES_SCROLL.with(|handle| handle.clone());
+        // (the focus' outline has room at the edges)
+        const EDGE: f32 = 6.;
+        let height = f32::from(window.viewport_size().height) - 230.;
+        let list = nav::elements::in_scroll(SHELVES_SCROLL_ID, || {
+            Group::vertical(SHELVES_REGION).scope(|| {
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .gap(px(theme::spacing(3.)))
+                    .w_full()
+                    .p(px(EDGE))
+                    .child(nav::elements::region_probe(SHELVES_REGION))
+                    .children(rows(window))
+                    .into_any_element()
+            })
+        });
+        div()
+            .relative()
+            .m(px(-EDGE))
+            .child(nav::elements::scroll_probe(SHELVES_SCROLL_ID, &handle))
+            .child(
+                div()
+                    .id("handheld-shelves-list")
+                    .max_h(px(height.max(200.)))
+                    .overflow_y_scroll()
+                    .track_scroll(&handle)
+                    .child(list),
+            )
+            .into_any_element()
+    })
+}
+
+fn render_in_shelves(
+    key: String,
+    title: String,
+    motion: &ModalMotion,
+    window: &mut Window,
+) -> Option<AnyElement> {
+    let own: Vec<shelves::Shelf> = shelves::all().iter().filter(|s| s.own).cloned().collect();
+    let first = own
+        .first()
+        .map_or(SHELVES_NEW.to_string(), |shelf| format!("in-{}", shelf.id));
+    render_rows(
+        tr("shelf_add", "Add to a collection"),
+        title.into(),
+        first,
+        motion,
+        window,
+        move |_| {
+            let mut rows: Vec<AnyElement> = own
+                .into_iter()
+                .map(|shelf| {
+                    let id = format!("in-{}", shelf.id);
+                    let on = shelf.games.contains(&key);
+                    let key = key.clone();
+                    let count = count_label(shelf.games.len());
+                    super::toggle_row(
+                        &id,
+                        "books",
+                        shelf.label(),
+                        count,
+                        on,
+                        Handler::new(move |_, cx| {
+                            shelves::toggle_game(&shelf.id, &key);
+                            redraw(cx);
+                        }),
+                    )
+                })
+                .collect();
+            rows.push(new_row(Some(key)));
+            rows
+        },
+    )
+}
+
+fn new_row(game: Option<String>) -> AnyElement {
+    super::link_row(
+        SHELVES_NEW,
+        "plus-circle",
+        tr("shelf_new", "New collection"),
+        tr("shelf_new_description", "Give it a name"),
+        Handler::new(move |_, cx| new_shelf(game.clone(), cx)),
+        None,
+    )
+}
+
+fn render_shelves(motion: &ModalMotion, window: &mut Window) -> Option<AnyElement> {
+    let all = shelves::all();
+    render_rows(
+        tr("shelves_title", "Collections"),
+        tr("shelves_description", "Choose the ones that show on Home"),
+        SHELVES_NEW.into(),
+        motion,
+        window,
+        move |window| {
+            let mut rows = vec![new_row(None)];
+            for shelf in all.iter() {
+                let id = shelf.id.clone();
+                let row = super::toggle_row(
+                    &format!("shown-{id}"),
+                    if shelf.own { "books" } else { "sparkle" },
+                    shelf.label(),
+                    if shelf.own {
+                        count_label(shelf.games.len())
+                    } else {
+                        tr("shelf_automatic", "It fills itself")
+                    },
+                    shelf.shown,
+                    Handler::new(move |_, cx| {
+                        shelves::toggle_shown(&id);
+                        redraw(cx);
+                    }),
+                );
+                let delete = shelf.own.then(|| {
+                    let (id, name) = (shelf.id.clone(), shelf.label());
+                    let mut button = Button::new(format!("delete-{id}"), "")
+                        .variant(Variant::Secondary)
+                        .size(Size::Icon)
+                        .icon("trash", 20.)
+                        .on_click(Handler::new(move |_, cx| {
+                            go_to(
+                                Kind::DeleteShelf {
+                                    id: id.clone(),
+                                    name: name.clone(),
+                                },
+                                cx,
+                            )
+                        }));
+                    button.label = None;
+                    button.render(window)
+                });
+                rows.push(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(theme::spacing(3.)))
+                        .w_full()
+                        .child(div().flex_1().min_w_0().child(row))
+                        .children(delete)
+                        .into_any_element(),
+                );
+            }
+            rows
+        },
+    )
+}
+
+fn render_delete_shelf(
+    id: String,
+    name: SharedString,
+    motion: &ModalMotion,
+    window: &mut Window,
+) -> Option<AnyElement> {
+    ConfirmationModal {
+        layer_id: ASK_LAYER.into(),
+        title: tr("shelf_delete", "Delete \u{201c}{{name}}\u{201d}?")
+            .replace("{{name}}", &name)
+            .into(),
+        description: tr(
+            "shelf_delete_description",
+            "Only the collection goes: its games stay in your library.",
+        ),
+        confirm_label: tr("space_delete", "Delete"),
+        cancel_label: crate::big_picture::components::exact("Cancel"),
+        on_close: Handler::new(|_, cx| go_to(Kind::Shelves, cx)),
+        on_confirm: Handler::new(move |_, cx| {
+            shelves::delete(&id);
+            go_to(Kind::Shelves, cx);
+        }),
+        loading: false,
+        danger: true,
         close_on_backdrop: true,
         style: confirmation::style(window),
         power_buttons: false,

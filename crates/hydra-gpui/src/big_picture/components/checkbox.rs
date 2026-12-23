@@ -113,7 +113,7 @@ impl Checkbox {
             .min_h(px(52.))
             .px(px(14.))
             .py(px(9.))
-            .rounded(px(14.))
+            .rounded(px(crate::big_picture::theme::corner(14.)))
             .when(visible, |d| d.bg(theme::white(0.07)))
             .when(self.disabled, |d| d.opacity(0.5))
             .child(
@@ -169,7 +169,7 @@ impl Checkbox {
             .items_center()
             .justify_center()
             .size(px(16.))
-            .rounded(px(2.))
+            .rounded(px(crate::big_picture::theme::corner(2.)))
             .border_1()
             .border_color(theme::primary())
             .when(checked, |d| d.bg(theme::primary()))
@@ -262,7 +262,7 @@ impl Checkbox {
                     Some(w) => d.w(px(w)),
                     None => d.w_full(),
                 })
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                 .transitions(|t| t.bg(css(200, crate::theme::ease_in_out)))
                 .when(focus_visible, |d| d.bg(theme::secondary()))
                 .when(pointer, |d| d.hover(|s| s.bg(theme::secondary())))

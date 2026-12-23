@@ -372,7 +372,7 @@ impl BigPicture {
         let media: AnyElement = match picture.as_ref().and_then(|a| a.image()) {
             Some(image) => img(ImageSource::Render(image))
                 .size(px(56.))
-                .rounded(px(6.))
+                .rounded(px(crate::big_picture::theme::corner(6.)))
                 .into_any_element(),
             // a failed picture: the fallback; while loading, an empty box
             None if picture.as_ref().is_some_and(|a| !a.is_failed()) => {
@@ -390,7 +390,7 @@ impl BigPicture {
                     .items_center()
                     .justify_center()
                     .size(px(56.))
-                    .rounded(px(6.))
+                    .rounded(px(crate::big_picture::theme::corner(6.)))
                     .bg(white(0.06))
                     .child(symbol)
                     .into_any_element()
@@ -451,7 +451,7 @@ impl BigPicture {
                 .justify_center()
                 .h(px(45.))
                 .px(px(theme::spacing(4.)))
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                 .border_1()
                 .border_color(theme::secondary_border())
                 .bg(theme::secondary())
@@ -478,7 +478,7 @@ impl BigPicture {
                 .items_center()
                 .justify_center()
                 .size(px(36.))
-                .rounded(px(4.))
+                .rounded(px(crate::big_picture::theme::corner(4.)))
                 .when(hovered, |d| d.bg(white(0.08)))
                 .transitions(|t| t.bg(css(200, crate::theme::ease)))
                 .cursor_pointer()
@@ -503,7 +503,7 @@ impl BigPicture {
                     .flex_none()
                     .size(px(56.))
                     .overflow_hidden()
-                    .rounded(px(6.))
+                    .rounded(px(crate::big_picture::theme::corner(6.)))
                     .child(media),
             )
             .child(div().flex_none().w(px(1.)).h(px(40.)).bg(white(0.16)))
@@ -517,7 +517,7 @@ impl BigPicture {
             .relative()
             .w(px(card_w))
             .overflow_hidden()
-            .rounded(px(theme::spacing(3.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(3.))))
             .border_t_1()
             .border_color(theme::secondary_border())
             .bg(rgba8(14, 14, 14, 1.))
@@ -531,8 +531,8 @@ impl BigPicture {
                     .top_0()
                     .w(px(card_w))
                     .h(px(88.))
-                    .rounded_t(px(theme::spacing(3.) - 1.))
-                    .rounded_b(px(theme::spacing(3.)))
+                    .rounded_t(px(crate::big_picture::theme::corner(theme::spacing(3.) - 1.)))
+                    .rounded_b(px(crate::big_picture::theme::corner(theme::spacing(3.))))
             }))
             .child(content)
             .child(

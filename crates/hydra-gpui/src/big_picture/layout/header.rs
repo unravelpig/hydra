@@ -682,7 +682,7 @@ impl BigPicture {
                 .h(px(56.))
                 .when(handheld, |d| {
                     // a button: the field is the store's
-                    d.flex_none().w(px(56.)).rounded(px(28.))
+                    d.flex_none().w(px(56.)).rounded(px(crate::big_picture::theme::corner(28.)))
                 })
                 .bg(bg)
                 .when(open_t > 0., |d| {

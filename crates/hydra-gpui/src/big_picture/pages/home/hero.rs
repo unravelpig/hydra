@@ -44,13 +44,15 @@ pub const ADD_TO_LIBRARY_ID: &str = "home-hero-add-to-library";
 pub const OPEN_GAME_PAGE_ID: &str = "home-hero-open-game-page";
 /// "What do I play?" (the handheld layout).
 const PICK_ID: &str = "home-hero-pick";
+/// The note on the game.
+const NOTE_ID: &str = "home-hero-note";
 pub const DOWNLOAD_ID: &str = "home-hero-download";
 pub const ACTIONS_REGION_ID: &str = "home-hero-actions";
 
 pub fn is_action(id: &str) -> bool {
     matches!(
         id,
-        ADD_TO_LIBRARY_ID | OPEN_GAME_PAGE_ID | DOWNLOAD_ID | PICK_ID
+        ADD_TO_LIBRARY_ID | OPEN_GAME_PAGE_ID | DOWNLOAD_ID | PICK_ID | NOTE_ID
     )
 }
 
@@ -244,7 +246,19 @@ fn content(
         (leading_overrides, trailing_overrides)
     };
 
+    let note = play_first
+        .then(|| props.library_game.and_then(|g| crate::services::game_notes::of(g.id())))
+        .flatten();
     let actions = Group::horizontal(ACTIONS_REGION_ID).scope(|| {
+        // the note on the game, last in the row
+        let note_button = pick_overrides.as_ref().zip(props.library_game).map(
+            |(overrides, game)| {
+                let overrides = overrides
+                    .clone()
+                    .with(FocusDirection::Left, nav::get_item_focus_target(PICK_ID));
+                note_button(NOTE_ID, game, overrides).render(window)
+            },
+        );
         let mut view = Button::new(OPEN_GAME_PAGE_ID, exact("View Details"))
             .size(Size::Large)
             .variant(if play_first {
@@ -320,6 +334,10 @@ fn content(
             .child(leading.render(window))
             .child(trailing.render(window))
             .children(pick_overrides.map(|overrides| {
+                let overrides = overrides.with(
+                    FocusDirection::Right,
+                    nav::get_item_focus_target(NOTE_ID),
+                );
                 Button::new(
                     PICK_ID,
                     crate::app::tr_or("big_picture.pick_title", "What do I play?"),
@@ -332,6 +350,11 @@ fn content(
                     crate::big_picture::handheld::dialogs::pick(cx)
                 }))
                 .render(window)
+            }))
+            .children(note_button)
+            .children(note.as_ref().map(|note| {
+                // (what the buttons leave of the row)
+                div().flex().flex_1().min_w_0().child(note_line(note))
             }))
             .map(|d| {
                 if dots {
@@ -414,6 +437,71 @@ fn content(
         .into_any_element()
 }
 
+/// The button that writes the note on a game.
+pub(in crate::big_picture) fn note_button(
+    id: &str,
+    game: &LibraryGame,
+    overrides: FocusOverrides,
+) -> Button {
+    let (key, title) = (game.id().to_string(), game.title().to_string());
+    crate::big_picture::handheld::hints::verb(
+        id,
+        crate::app::tr_or("big_picture.note_menu", "Note"),
+    );
+    let mut button = Button::new(id.to_string(), "")
+        .size(Size::Large)
+        .variant(Variant::Secondary)
+        .icon("pencil-simple", 24.)
+        .navigation_overrides(overrides)
+        .on_click(Handler::new(move |_, cx| {
+            crate::big_picture::handheld::dialogs::note(&key, &title, cx)
+        }));
+    button.label = None;
+    button.suppress_auto_scroll = true;
+    button
+}
+
+/// The note, where the game is resumed.
+pub(in crate::big_picture) fn note_line(note: &crate::services::game_notes::Note) -> AnyElement {
+    use crate::big_picture::components::icon;
+    let age = crate::big_picture::handheld::dialogs::ago_label(
+        crate::services::game_notes::age_days(note),
+    );
+    div()
+        .flex()
+        .items_center()
+        .gap(px(theme::spacing(3.)))
+        .flex_initial()
+        .min_w_0()
+        .max_w(px(620.))
+        .px(px(16.))
+        .py(px(10.))
+        .rounded(px(theme::corner(14.)))
+        .bg(theme::shade(0.72))
+        .border_1()
+        .border_color(theme::white(0.12))
+        .child(icon("pencil-simple", 20., crate::big_picture::handheld::accent()).flex_none())
+        .child(
+            div()
+                .min_w_0()
+                .text_size(px(15.))
+                .line_height(px(19.))
+                .line_clamp(2)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::white(0.95))
+                .child(note.text.clone()),
+        )
+        .child(
+            div()
+                .flex_none()
+                .text_size(px(13.))
+                .line_height(px(17.))
+                .text_color(theme::white(0.55))
+                .child(age),
+        )
+        .into_any_element()
+}
+
 /// How long an unanswered question about a game's length waits before it is
 /// asked again (a handheld that has just woken up has no network yet).
 const STORY_RETRY: std::time::Duration = std::time::Duration::from_secs(60);
@@ -433,9 +521,16 @@ thread_local! {
         std::cell::RefCell::new(Default::default());
 }
 
+/// Changes with every answer about a game's length.
+static STORY_VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn story_version() -> u64 {
+    STORY_VERSION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The usual length of the game's story, asked in the background the first
 /// time (the hero redraws when the answer comes).
-pub(in crate::big_picture) fn story_hours(id: &str) -> Option<f64> {
+pub(crate) fn story_hours(id: &str) -> Option<f64> {
     match STORY_HOURS.with(|hours| hours.borrow().get(id).copied()) {
         Some(Story::Known(hours)) => return hours,
         Some(Story::Asked) => return None,
@@ -462,6 +557,7 @@ pub(in crate::big_picture) fn story_hours(id: &str) -> Option<f64> {
         },
         |(id, story), cx| {
             STORY_HOURS.with(|known| known.borrow_mut().insert(id, story));
+            STORY_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if let Some(root) = crate::big_picture::root() {
                 root.update(cx, |_, cx| cx.notify());
             }

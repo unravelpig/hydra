@@ -36,14 +36,14 @@ impl ListCard {
             .flex_none()
             .w(px(200.))
             .h(px(100.))
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .overflow_hidden()
             .children(self.image.map(|image| {
                 // the card's 8px clip on the left, the picture's 4px on the right
                 img(ImageSource::Render(image))
                     .size_full()
-                    .rounded_l(px(theme::spacing(2.)))
-                    .rounded_r(px(theme::SPACING_UNIT))
+                    .rounded_l(px(crate::big_picture::theme::corner(theme::spacing(2.))))
+                    .rounded_r(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .object_fit(ObjectFit::Fill)
             }));
         let sources = (!self.sources.is_empty()).then(|| {
@@ -115,7 +115,7 @@ impl ListCard {
             .items_center()
             .h(px(100.))
             .w(px(self.width))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .overflow_hidden()
             .transitions(|t| t.bg(css(100, crate::theme::ease_in_out)))
             .when(pointer, |d| d.hover(|s| s.bg(theme::secondary())))

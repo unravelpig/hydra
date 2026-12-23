@@ -397,7 +397,7 @@ impl Tabs {
                     .p(px(theme::spacing(1.5)))
                     .border_1()
                     .border_color(theme::secondary_border())
-                    .rounded(px(theme::spacing(2.)))
+                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                     .bg(theme::background()),
             })
             .children(indicator.map(|(x, w)| {
@@ -430,7 +430,7 @@ impl Tabs {
                         .w(px(w.max(0.)))
                         .border_1()
                         .border_color(theme::secondary_border())
-                        .rounded(px(theme::SPACING_UNIT))
+                        .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                         .bg(theme::surface())
                         .shadow(vec![
                             BoxShadow::new(px(0.), px(6.), black(0.16)).blur_radius(px(14. / 2.)),
@@ -613,7 +613,7 @@ impl Tabs {
                     .gap(px(theme::SPACING_UNIT))
                     .py(px(theme::spacing(2.)))
                     .px(px(theme::spacing(4.)))
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .text_size(px(14.))
                     .line_height(theme::normal_line_height(14.))
                     // the segmented tabs' 0.14px letter spacing

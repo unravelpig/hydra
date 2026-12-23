@@ -75,7 +75,7 @@ impl EmptyState {
             .items_center()
             .justify_center()
             .size(px(64.))
-            .rounded_full()
+            .rounded(crate::big_picture::theme::pill())
             .bg(rgba8(20, 20, 20, 0.75))
             .border_1()
             .border_color(white(0.02))

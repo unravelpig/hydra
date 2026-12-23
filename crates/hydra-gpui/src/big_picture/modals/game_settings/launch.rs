@@ -567,7 +567,7 @@ fn executable_section(
                         .h(px(44.))
                         .py(px(theme::spacing(2.)))
                         .px(px(theme::spacing(4.)))
-                        .rounded(px(theme::spacing(2.)))
+                        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                         .border_1()
                         .border_color(if focus_visible {
                             theme::white(0.6)
@@ -1114,7 +1114,7 @@ impl LaunchState {
                             .items_center()
                             .h(px(44.))
                             .px(px(16.))
-                            .rounded(px(theme::spacing(2.)))
+                            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                             .border_1()
                             .border_color(theme::white(0.1))
                             .text_color(theme::text_secondary())

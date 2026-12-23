@@ -273,7 +273,7 @@ impl EmulationSavesState {
                     .w_full()
                     .max_w(px(718.))
                     .h(px(155.))
-                    .rounded(px(theme::spacing(2.)))
+                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             };
             return div()
                 .flex()
@@ -555,7 +555,7 @@ fn save_card(title: SharedString, info: SharedString, actions: AnyElement) -> An
         .p(px(16.))
         .border_1()
         .border_color(theme::white(0.02))
-        .rounded(px(theme::spacing(2.)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
         .bg(theme::secondary())
         .child(
             div()

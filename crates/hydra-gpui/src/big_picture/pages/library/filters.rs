@@ -28,6 +28,9 @@ pub const SORT_OPTIONS: [(SortOption, &str); 6] = [
     (SortOption::AddedAsc, "Oldest Added"),
 ];
 
+/// The way to the play diary.
+const DIARY_ID: &str = "library-diary";
+
 pub const FILTER_OPTIONS: [(SecondaryFilter, &str); 4] = [
     (SecondaryFilter::AllGames, "All Games"),
     (SecondaryFilter::Installed, "Installed"),
@@ -173,7 +176,11 @@ impl LibraryPage {
                             ids::FILTERS_GRID_VIEW_BUTTON_ID,
                             "squares-four",
                             item(ids::FILTERS_LIST_VIEW_BUTTON_ID),
-                            FocusOverrideTarget::Block,
+                            if crate::big_picture::handheld::enabled() {
+                                item(DIARY_ID)
+                            } else {
+                                FocusOverrideTarget::Block
+                            },
                         ),
                     };
                     let mut button = Button::new(focus_id, "")
@@ -193,6 +200,22 @@ impl LibraryPage {
                 };
                 let list_button = view_button(ViewMode::List);
                 let grid_button = view_button(ViewMode::Grid);
+                // the handheld layout: the play diary
+                let diary_button = crate::big_picture::handheld::enabled().then(|| {
+                    let label = crate::app::tr_or("big_picture.diary_title", "Diary");
+                    crate::big_picture::handheld::hints::verb(DIARY_ID, label.clone());
+                    Button::new(DIARY_ID, label)
+                        .variant(Variant::Secondary)
+                        .icon("calendar-dots", 22.)
+                        .navigation_overrides(overrides(
+                            item(ids::FILTERS_GRID_VIEW_BUTTON_ID),
+                            FocusOverrideTarget::Block,
+                        ))
+                        .on_click(Handler::new(|_, cx| {
+                            crate::big_picture::navigate("/diary", cx);
+                        }))
+                        .render(window)
+                });
                 // `@media (max-width: 1440px)`: the toolbar wraps, the
                 // search grows to the selects (no 450px cap) and the view
                 // buttons take a row of their own, right-aligned
@@ -233,7 +256,8 @@ impl LibraryPage {
                             .gap(px(theme::spacing(2.)))
                             .when(narrow, |d| d.w_full().justify_end())
                             .child(list_button)
-                            .child(grid_button),
+                            .child(grid_button)
+                            .children(diary_button),
                     )
             });
 
@@ -300,7 +324,7 @@ impl LibraryPage {
 /// A tab label's laid-out width (14px, regular), before rounding.
 pub(in crate::big_picture) fn text_width(text: &SharedString, window: &mut Window) -> f32 {
     let mut style = window.text_style();
-    style.font_family = theme::FONT.into();
+    style.font_family = theme::font().into();
     style.font_size = px(14.).into();
     style.font_weight = FontWeight::NORMAL;
     let run = style.to_run(text.len());

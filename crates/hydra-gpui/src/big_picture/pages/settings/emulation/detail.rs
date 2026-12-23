@@ -837,12 +837,12 @@ fn emulator_icon(binary: &str, size: f32, radius: f32, window: &Window) -> Optio
         div()
             .flex_none()
             .size(px(size))
-            .rounded(px(radius))
+            .rounded(px(crate::big_picture::theme::corner(radius)))
             .overflow_hidden()
             .children(picture.image().map(|image| {
                 img(ImageSource::Render(image))
                     .size_full()
-                    .rounded(px(radius))
+                    .rounded(px(crate::big_picture::theme::corner(radius)))
                     .object_fit(ObjectFit::Contain)
             }))
             .into_any_element(),
@@ -853,7 +853,7 @@ fn dot() -> AnyElement {
     div()
         .flex_none()
         .size(px(3.))
-        .rounded_full()
+        .rounded(crate::big_picture::theme::pill())
         .bg(muted())
         .into_any_element()
 }
@@ -918,7 +918,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                         .flex()
                         .items_center()
                         .gap(px(8.))
-                        .rounded(px(4.))
+                        .rounded(px(crate::big_picture::theme::corner(4.)))
                         .text_color(back_color)
                         .child(octicon("chevron-left-12", 12., back_color))
                         .child(line(14.).child(tr("settings.back_to_emulation")))
@@ -943,7 +943,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                 ))
                 .border_1()
                 .border_color(theme::white(0.06))
-                .rounded(px(8.))
+                .rounded(px(crate::big_picture::theme::corner(8.)))
                 .child(
                     div()
                         .flex_1()
@@ -986,7 +986,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                                             div()
                                                 .flex_none()
                                                 .size(px(6.))
-                                                .rounded_full()
+                                                .rounded(crate::big_picture::theme::pill())
                                                 .bg(soft()),
                                         )
                                         .child(count),
@@ -1038,7 +1038,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                     .pb(px(4.))
                     .pl(px(10.))
                     .pr(px(12.))
-                    .rounded(px(8.))
+                    .rounded(px(crate::big_picture::theme::corner(8.)))
                     .bg(theme::rgba8(0xc0, 0xc1, 0xc7, 0.12))
                     .text_color(soft())
                     .child(octicon(icon, 14., soft()))
@@ -1077,7 +1077,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                         .items_center()
                         .gap(px(8.))
                         .max_w_full()
-                        .rounded(px(2.))
+                        .rounded(px(crate::big_picture::theme::corner(2.)))
                         .when(busy, |d| d.opacity(0.6))
                         .child(
                             line(13.)
@@ -1124,7 +1124,7 @@ pub fn render(state: &EmulationState, system: &str, width: f32, window: &mut Win
                     .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
                     .border_1()
                     .border_color(theme::rgba8(0x1c, 0x1c, 0x1c, 1.))
-                    .rounded(px(12.))
+                    .rounded(px(crate::big_picture::theme::corner(12.)))
                     .child(nav::elements::region_probe(EXECUTABLE_REGION_ID))
                     .child(
                         emulator_icon(&config.binary, 28., 6., window).unwrap_or_else(|| {
@@ -1557,7 +1557,7 @@ fn render_cores(config: &RetroArchConfig, busy: bool, window: &mut Window) -> An
             .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
             .border_1()
             .border_color(theme::rgba8(0x1c, 0x1c, 0x1c, 1.))
-            .rounded(px(12.))
+            .rounded(px(crate::big_picture::theme::corner(12.)))
             .child(octicon(
                 if all {
                     "check-circle-fill-24"
@@ -1761,7 +1761,7 @@ fn render_save_location(
                     .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
                     .border_1()
                     .border_color(theme::rgba8(0x1c, 0x1c, 0x1c, 1.))
-                    .rounded(px(12.))
+                    .rounded(px(crate::big_picture::theme::corner(12.)))
                     // the path breaks anywhere
                     .child(div().flex_1().min_w_0().child(root.clone()))
                     .child(
@@ -1878,7 +1878,7 @@ fn render_folder(
         .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
         .border_1()
         .border_color(theme::rgba8(0x1c, 0x1c, 0x1c, 1.))
-        .rounded(px(12.))
+        .rounded(px(crate::big_picture::theme::corner(12.)))
         .child(octicon("file-directory-24", 24., theme::text()))
         .child(
             div()
@@ -1946,7 +1946,7 @@ fn render_folder(
                     fx::track_hover(div().id(SharedString::from(remove.clone())), remove.clone())
                         .relative()
                         .p(px(4.))
-                        .rounded(px(4.))
+                        .rounded(px(crate::big_picture::theme::corner(4.)))
                         .child(octicon("x-16", 16., remove_color))
                         .when(remove_focus, |d| {
                             d.child(outline(1., 2., 4., theme::primary()))
@@ -1967,7 +1967,7 @@ fn native_checkbox(checked: bool, size: f32) -> AnyElement {
         .mr(px(3.))
         .my(px(3.))
         .size(px(size))
-        .rounded(px(2.))
+        .rounded(px(crate::big_picture::theme::corner(2.)))
         .flex()
         .items_center()
         .justify_center()
@@ -2028,7 +2028,7 @@ fn stats_grid(config: &EmulatorConfig, label: &str, width: f32, vw: f32) -> AnyE
             .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
             .border_1()
             .border_color(theme::white(0.06))
-            .rounded(px(10.))
+            .rounded(px(crate::big_picture::theme::corner(10.)))
             .child(
                 div()
                     .flex()

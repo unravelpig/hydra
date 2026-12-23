@@ -592,7 +592,7 @@ pub fn render(
                     .px(px(theme::spacing(2.)))
                     .border_1()
                     .border_color(white(0.12))
-                    .rounded(px(999.))
+                    .rounded(px(crate::big_picture::theme::corner(999.)))
                     .text_size(px(12.))
                     .line_height(theme::normal_line_height(12.))
                     .text_color(theme::text_secondary())

@@ -9,10 +9,11 @@ use gpui::{
 
 pub(in crate::big_picture) mod catalogue;
 mod component_lab;
+mod diary;
 mod downloads;
 mod game;
 mod game_achievements;
-pub(in crate::big_picture) mod home;
+pub(crate) mod home;
 pub(in crate::big_picture) mod library;
 mod profile;
 pub(in crate::big_picture) mod screenshots;
@@ -28,6 +29,7 @@ pub struct Pages {
     #[allow(dead_code)]
     root: WeakEntity<BigPicture>,
     library: library::LibraryPage,
+    diary: diary::DiaryPage,
     downloads: downloads::DownloadsPage,
     pub(in crate::big_picture) game: game::GamePage,
     pub(in crate::big_picture) lab: component_lab::ComponentLab,
@@ -59,6 +61,7 @@ impl Pages {
     ) -> Self {
         Pages {
             library: library::LibraryPage::new(root.clone(), cx),
+            diary: diary::DiaryPage::default(),
             downloads: downloads::DownloadsPage::new(root.clone()),
             game: game::GamePage::new(root.clone()),
             lab: component_lab::ComponentLab::new(root.clone()),
@@ -148,6 +151,7 @@ impl Pages {
             Route::Catalogue => return Some(self.catalogue.render(window, cx)),
             Route::ComponentLab => return Some(self.lab.render(window, cx)),
             Route::Downloads => return Some(self.downloads.render(window, cx)),
+            Route::Diary => return Some(self.diary.render(window)),
             Route::Settings => return Some(self.settings.render(window, cx)),
             Route::Library => return Some(self.library.render(window, cx)),
             Route::Profile { user_id } => {
@@ -205,7 +209,7 @@ fn placeholder(name: &'static str, region: &'static str) -> AnyElement {
                         .relative()
                         .px(px(theme::spacing(6.)))
                         .py(px(theme::spacing(4.)))
-                        .rounded(px(theme::spacing(1.)))
+                        .rounded(px(crate::big_picture::theme::corner(theme::spacing(1.))))
                         .border_1()
                         .border_color(if focused {
                             theme::text_secondary()

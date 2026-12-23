@@ -1604,7 +1604,7 @@ impl BigPicture {
                     .justify_center()
                     .h(px(44.))
                     .min_w(px(44.))
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .overflow_hidden()
                     // width 44 -> 148, padding 0 -> 0 12px, background
                     .w(px(44. + 104. * size_t))

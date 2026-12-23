@@ -38,6 +38,7 @@ pub const BIG_PICTURE_SIDEBAR_LIBRARY_FILTER_FAVORITES_ID: &str =
 pub const HOME_PAGE_REGION_ID: &str = "home-page";
 pub const CATALOGUE_GRID_REGION_ID: &str = "catalogue-grid";
 pub const LIBRARY_PAGE_REGION_ID: &str = "library-page";
+pub const DIARY_PAGE_REGION_ID: &str = "diary-page";
 pub const DOWNLOADS_PAGE_REGION_ID: &str = "downloads-page";
 pub const SETTINGS_PAGE_REGION_ID: &str = "settings-page";
 pub const PROFILE_PAGE_REGION_ID: &str = "profile-page";
@@ -198,6 +199,10 @@ pub fn get_big_picture_content_entry_region_id_from_pathname(
 
     if normalized_pathname.starts_with("/downloads") {
         return Some(DOWNLOADS_PAGE_REGION_ID);
+    }
+
+    if normalized_pathname.starts_with("/diary") {
+        return Some(DIARY_PAGE_REGION_ID);
     }
 
     if normalized_pathname.starts_with("/settings") {

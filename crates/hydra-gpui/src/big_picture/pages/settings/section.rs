@@ -29,7 +29,7 @@ pub fn settings_section(
         .min_w_0()
         .when(card, |d| {
             d.p(px(22.))
-                .rounded(px(18.))
+                .rounded(px(crate::big_picture::theme::corner(18.)))
                 .bg(theme::white(0.045))
                 .border_1()
                 .border_color(theme::white(0.06))

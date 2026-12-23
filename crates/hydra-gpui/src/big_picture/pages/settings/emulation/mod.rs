@@ -432,7 +432,7 @@ fn render_card(
                         .child(data.emulator.clone()),
                 )
                 .when_some(data.version.clone(), |d, version| {
-                    d.child(div().flex_none().size(px(3.)).rounded_full().bg(muted))
+                    d.child(div().flex_none().size(px(3.)).rounded(crate::big_picture::theme::pill()).bg(muted))
                         .child(
                             div()
                                 .max_w(px(120.))
@@ -457,7 +457,7 @@ fn render_card(
             .bg(theme::rgba8(0x15, 0x15, 0x15, 1.))
             .border_1()
             .border_color(theme::rgba8(0x1c, 0x1c, 0x1c, 1.))
-            .rounded(px(10.))
+            .rounded(px(crate::big_picture::theme::corner(10.)))
             .child(
                 div()
                     .flex()
@@ -507,7 +507,7 @@ fn render_card(
                                 .flex_none()
                                 .self_center()
                                 .size(px(6.))
-                                .rounded_full()
+                                .rounded(crate::big_picture::theme::pill())
                                 .bg(soft),
                         )
                         .child(
@@ -577,12 +577,12 @@ fn render_card(
                 .pb(px(4.))
                 .pl(px(10.))
                 .pr(px(12.))
-                .rounded(px(8.))
+                .rounded(px(crate::big_picture::theme::corner(8.)))
                 .bg(theme::rgba8(0xc0, 0xc1, 0xc7, 0.12))
                 .text_size(px(12.))
                 .line_height(theme::normal_line_height(12.))
                 .text_color(soft)
-                .child(div().flex_none().size(px(7.)).rounded_full().bg(if ready {
+                .child(div().flex_none().size(px(7.)).rounded(crate::big_picture::theme::pill()).bg(if ready {
                     soft
                 } else {
                     theme::rgba8(0xf2, 0xb2, 0x4b, 1.)
@@ -666,7 +666,7 @@ fn render_card(
         .bg(theme::rgba8(0x0d, 0x0d, 0x0d, 1.))
         .border_1()
         .border_color(border)
-        .rounded(px(8.))
+        .rounded(px(crate::big_picture::theme::corner(8.)))
         .shadow(shadows)
         .when(f > 0., |d| {
             d.transform(ElementTransform::translate(px(0.), px(-f)))

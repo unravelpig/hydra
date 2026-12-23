@@ -64,7 +64,7 @@ impl DownloadSourceCard {
             .p(px(theme::spacing(4.)))
             .border_1()
             .border_color(theme::secondary_border())
-            .rounded(px(theme::spacing(3.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(3.))))
             .bg(theme::surface())
             .child(
                 // __header
@@ -125,7 +125,7 @@ impl DownloadSourceCard {
                                     .px(px(theme::spacing(3.)))
                                     .border_1()
                                     .border_color(theme::secondary_border())
-                                    .rounded(px(theme::spacing(2.)))
+                                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                                     .bg(theme::background())
                                     .text_color(theme::text())
                                     .text_size(px(14.))

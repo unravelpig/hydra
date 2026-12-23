@@ -119,7 +119,7 @@ pub fn skeleton(width: f32, window: &mut gpui::Window) -> AnyElement {
                 bone(2800., window)
                     .w_full()
                     .h(px(card_w * 400. / 268.))
-                    .rounded(px(theme::SPACING_UNIT)),
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT))),
             )
             .child(
                 div()
@@ -131,13 +131,13 @@ pub fn skeleton(width: f32, window: &mut gpui::Window) -> AnyElement {
                         bone(2800., window)
                             .w(px(card_w * 0.72))
                             .h(px(17.))
-                            .rounded(px(theme::SPACING_UNIT)),
+                            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT))),
                     )
                     .child(
                         bone(2800., window)
                             .w(px(card_w * 0.48))
                             .h(px(17.))
-                            .rounded(px(theme::SPACING_UNIT)),
+                            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT))),
                     ),
             )
     };
@@ -145,7 +145,7 @@ pub fn skeleton(width: f32, window: &mut gpui::Window) -> AnyElement {
     let button = |window: &mut gpui::Window| {
         bone(2800., window)
             .size(px(44.))
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
     };
     div()
         .flex()

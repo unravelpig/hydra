@@ -11,8 +11,8 @@ use hydra_bp_nav::FocusOverrides;
 use crate::big_picture::components::button::{Button, Size, Variant};
 use crate::big_picture::components::dropdown_select::{DropdownOption, DropdownSelect};
 use crate::big_picture::components::exact;
-use crate::big_picture::handheld::{self, dialogs, style};
-use crate::big_picture::nav::Handler;
+use crate::big_picture::handheld::{self, dialogs, looks, style};
+use crate::big_picture::nav::{self, Handler, elements::FocusItem};
 use crate::big_picture::theme;
 use crate::services::battery_use;
 use crate::services::game_space::{Removal, State};
@@ -213,7 +213,7 @@ pub fn battery(overrides: &Overrides) -> Vec<AnyElement> {
                 .relative()
                 .w_full()
                 .h(px(8.))
-                .rounded(px(4.))
+                .rounded(px(crate::big_picture::theme::corner(4.)))
                 .bg(theme::white(0.12))
                 .child(
                     div()
@@ -222,7 +222,7 @@ pub fn battery(overrides: &Overrides) -> Vec<AnyElement> {
                         .top_0()
                         .bottom_0()
                         .w(gpui::relative(f32::from(battery.percent) / 100.))
-                        .rounded(px(4.))
+                        .rounded(px(crate::big_picture::theme::corner(4.)))
                         .bg(if battery.percent <= 15 {
                             theme::error()
                         } else {
@@ -297,32 +297,140 @@ pub fn home_row_ids() -> Vec<Vec<String>> {
         .collect()
 }
 
+const LOOKS_PER_ROW: usize = 4;
+
+fn look_id(id: &str) -> String {
+    format!("style-look-{id}")
+}
+
+/// The looks' ids, by rows.
+pub fn look_ids() -> Vec<Vec<String>> {
+    looks::LOOKS
+        .chunks(LOOKS_PER_ROW)
+        .map(|row| row.iter().map(|look| look_id(look.id)).collect())
+        .collect()
+}
+
+/// A look: a little screen of it, and its name.
+fn look_card(look: &'static looks::Look, width: f32, overrides: &Overrides) -> AnyElement {
+    use gpui::{InteractiveElement as _, prelude::FluentBuilder as _};
+    let id = look_id(look.id);
+    let chosen = style::look().id == look.id;
+    let tone = |(r, g, b): (u8, u8, u8), a: f32| crate::theme::rgba8(r, g, b, a);
+    let corner = |r: f32| px(r * look.corners);
+    let bar = |w: f32, h: f32, color: gpui::Rgba| {
+        div().flex_none().w(px(w)).h(px(h)).rounded(corner(h / 2.)).bg(color)
+    };
+    let press = Handler::new(move |_, cx| {
+        style::set_look(look);
+        // (heard at once, whatever the press sounds like)
+        nav::audio::play(nav::audio::Cue::Launch);
+        redraw(cx);
+    });
+    let screen = div()
+        .flex()
+        .flex_col()
+        .justify_between()
+        .w_full()
+        .h(px(96.))
+        .p(px(11.))
+        .rounded(corner(12.))
+        .bg(tone(look.background, 1.))
+        .border_1()
+        .border_color(tone(look.ink, 0.22))
+        .child(
+            div()
+                .flex()
+                .gap(px(5.))
+                .child(bar(34., 9., tone(look.ink, 0.95)))
+                .child(bar(22., 9., tone(look.ink, 0.25)))
+                .child(bar(22., 9., tone(look.ink, 0.25))),
+        )
+        .child(div().flex().gap(px(6.)).children((0..4).map(|index| {
+            div()
+                .flex_1()
+                .h(px(38.))
+                .rounded(corner(6.))
+                .bg(tone(look.ink, if index == 0 { 0.34 } else { 0.13 }))
+        })))
+        .child(bar(58., 6., tone(look.accent, 1.)));
+    let visible = nav::is_focus_visible(&id);
+    let mut item = FocusItem::new(id.clone()).primary(press.clone()).on_click(press);
+    if let Some(overrides) = overrides.get(&id) {
+        item = item.navigation_overrides(overrides.clone());
+    }
+    item.wrap(
+        div()
+            .id(SharedString::from(id))
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(px(9.))
+            .w(px(width))
+            .p(px(9.))
+            .rounded(px(theme::corner(18.)))
+            .bg(theme::white(if chosen { 0.12 } else { 0.045 }))
+            .border_1()
+            .border_color(if chosen {
+                handheld::accent()
+            } else {
+                theme::white(0.07)
+            })
+            .child(screen)
+            .child(
+                div()
+                    .px(px(3.))
+                    .truncate()
+                    .text_size(px(15.))
+                    .line_height(px(20.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(theme::white(if chosen { 1. } else { 0.75 }))
+                    .child(tr(&format!("look_{}", look.id), look.name)),
+            )
+            .when(visible, |d| {
+                d.child(crate::big_picture::components::outline(
+                    3.,
+                    2.,
+                    18.,
+                    theme::white(1.),
+                ))
+            }),
+    )
+    .into_any_element()
+}
+
 fn tone_select(
     id: &'static str,
     label: SharedString,
     tones: &'static [style::Tone],
+    of_look: (u8, u8, u8),
     chosen: &'static str,
     set: fn(&str),
     overrides: &Overrides,
     width: f32,
     window: &mut Window,
 ) -> AnyElement {
-    let options = tones
-        .iter()
-        .map(|(tone, name, (r, g, b))| {
-            let color = crate::theme::rgba8(*r, *g, *b, 1.);
-            DropdownOption::new(*tone, tr(&format!("tone_{tone}"), name)).icon_element(move || {
-                div()
-                    .flex_none()
-                    .size(px(20.))
-                    .rounded_full()
-                    .bg(color)
-                    .border_1()
-                    .border_color(theme::white(0.35))
-                    .into_any_element()
-            })
-        })
-        .collect();
+    let swatch = move |(r, g, b): (u8, u8, u8)| {
+        let color = crate::theme::rgba8(r, g, b, 1.);
+        move || {
+            div()
+                .flex_none()
+                .size(px(20.))
+                .rounded(theme::pill())
+                .bg(color)
+                .border_1()
+                .border_color(theme::white(0.35))
+                .into_any_element()
+        }
+    };
+    let options = std::iter::once(
+        DropdownOption::new(style::OF_LOOK, tr("tone_look", "The theme's own"))
+            .icon_element(swatch(of_look)),
+    )
+    .chain(tones.iter().map(|(tone, name, color)| {
+        DropdownOption::new(*tone, tr(&format!("tone_{tone}"), name)).icon_element(swatch(*color))
+    }))
+    .collect();
     let mut select = DropdownSelect::new(id, chosen, options, move |value, _, cx| {
         set(value);
         redraw(cx);
@@ -338,11 +446,26 @@ fn tone_select(
 pub fn style_page(overrides: &Overrides, width: f32, window: &mut Window) -> Vec<AnyElement> {
     // (no section card around these)
     let width = width + super::CARD_INSET;
-    let mut items = vec![
+    let card = (width - 12. * (LOOKS_PER_ROW as f32 - 1.)) / LOOKS_PER_ROW as f32;
+    let looks = looks::LOOKS.chunks(LOOKS_PER_ROW).map(|row| {
+        div()
+            .flex()
+            .gap(px(12.))
+            .children(row.iter().map(|look| look_card(look, card, overrides)))
+            .into_any_element()
+    });
+    let mut items: Vec<AnyElement> = std::iter::once(heading(
+        tr("style_looks", "Theme"),
+        tr("style_looks_description", "Colours, shapes, lettering and sounds"),
+    ))
+    .chain(looks)
+    .collect();
+    items.extend([
         tone_select(
             ACCENT,
             tr("style_accent", "Accent colour"),
             &style::ACCENTS,
+            style::look().accent,
             style::accent_id(),
             style::set_accent,
             overrides,
@@ -353,6 +476,7 @@ pub fn style_page(overrides: &Overrides, width: f32, window: &mut Window) -> Vec
             BACKGROUND,
             tr("style_background", "Background"),
             &style::BACKGROUNDS,
+            style::look().background,
             style::background_id(),
             style::set_background,
             overrides,
@@ -363,7 +487,7 @@ pub fn style_page(overrides: &Overrides, width: f32, window: &mut Window) -> Vec
             tr("style_rows", "Home's rows"),
             tr("style_rows_description", "Their order, and which ones show"),
         ),
-    ];
+    ]);
     let rows = home_rows();
     let last = rows.len().saturating_sub(1);
     for (index, (row, shown)) in rows.iter().copied().enumerate() {
@@ -411,7 +535,7 @@ pub fn style_page(overrides: &Overrides, width: f32, window: &mut Window) -> Vec
                 .w_full()
                 .px(px(20.))
                 .py(px(12.))
-                .rounded(px(18.))
+                .rounded(px(crate::big_picture::theme::corner(18.)))
                 .bg(theme::white(0.045))
                 .border_1()
                 .border_color(theme::white(0.07))

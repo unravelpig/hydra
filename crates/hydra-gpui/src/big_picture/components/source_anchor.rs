@@ -113,7 +113,7 @@ impl SourceAnchor {
             .justify_center()
             .py(px(theme::spacing(py)))
             .px(px(theme::spacing(px_)))
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .border_t_1()
             .border_color(white(0.025))
             .shadow(shadows)

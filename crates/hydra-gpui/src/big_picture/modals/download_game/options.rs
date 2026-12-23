@@ -167,7 +167,7 @@ impl DownloadGameModal {
             div()
                 .w_full()
                 .p(px(theme::spacing(3.)))
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                 // color-mix(secondary 80%, black 20%)
                 .bg(theme::rgba8(16, 16, 16, 1.))
                 .text_color(theme::text_secondary())

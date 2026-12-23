@@ -401,7 +401,7 @@ fn power_option(
         .gap(px(12.))
         .border_1()
         .border_color(crate::big_picture::theme::black(0.))
-        .rounded(px(12.))
+        .rounded(px(crate::big_picture::theme::corner(12.)))
         .text_color(theme::text())
         .transitions(|t| t.bg(css(150, crate::theme::ease)))
         .when(disabled, |d| d.opacity(0.4))
@@ -416,7 +416,7 @@ fn power_option(
                 .items_center()
                 .justify_center()
                 .size(px(36.))
-                .rounded(px(12.))
+                .rounded(px(crate::big_picture::theme::corner(12.)))
                 .bg(crate::big_picture::theme::with_alpha(icon_color, 0.06))
                 .child(icon(glyph, 22., icon_color)),
         )

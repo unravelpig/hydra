@@ -163,7 +163,7 @@ impl UserDiskItem {
                     div()
                         .w_full()
                         .h(px(theme::SPACING_UNIT))
-                        .rounded_full()
+                        .rounded(crate::big_picture::theme::pill())
                         .overflow_hidden()
                         .bg(theme::secondary_border())
                         .opacity(dim(0.42))
@@ -171,7 +171,7 @@ impl UserDiskItem {
                             div()
                                 .h_full()
                                 .w(relative(ratio))
-                                .rounded_full()
+                                .rounded(crate::big_picture::theme::pill())
                                 .bg(theme::text())
                                 .opacity(dim(0.58)),
                         ),
@@ -210,7 +210,7 @@ impl UserDiskItem {
             .min_w_0()
             .mt(px(self.margin_top))
             .p(px(theme::spacing(4.)))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .border_1()
             .border_color(border)
             .bg(background)

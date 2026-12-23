@@ -35,7 +35,7 @@ impl GameCard {
                 .child(
                     img(ImageSource::Render(image))
                         .size_full()
-                        .rounded(px(theme::spacing(2.)))
+                        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                         .object_fit(ObjectFit::Fill),
                 )
                 .into_any_element(),
@@ -52,7 +52,7 @@ impl GameCard {
                 div()
                     .w_full()
                     .h(px(cover_h))
-                    .rounded(px(theme::spacing(2.)))
+                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                     .overflow_hidden()
                     .bg(theme::surface())
                     .child(cover),

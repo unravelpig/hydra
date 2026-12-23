@@ -12,6 +12,8 @@ pub enum Route {
     Downloads,
     Settings,
     Library,
+    /// `diary`: the play diary (the handheld layout)
+    Diary,
     /// `profile/:userId?`
     Profile {
         user_id: Option<String>,
@@ -47,6 +49,7 @@ impl Route {
             ["downloads"] => Route::Downloads,
             ["settings"] => Route::Settings,
             ["library"] => Route::Library,
+            ["diary"] => Route::Diary,
             ["profile"] => Route::Profile { user_id: None },
             ["profile", user] => Route::Profile {
                 user_id: Some(user.to_string()),

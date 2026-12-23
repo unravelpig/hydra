@@ -14,11 +14,11 @@ pub fn bumper_badge(label: impl Into<SharedString>, round: bool) -> Div {
         .h(px(24.))
         .map(|d| {
             if round {
-                d.w(px(24.)).rounded_full()
+                d.w(px(24.)).rounded(crate::big_picture::theme::pill())
             } else {
                 d.min_w(px(28.))
                     .px(px(theme::spacing(2.)))
-                    .rounded(px(theme::spacing(1.5)))
+                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(1.5))))
             }
         })
         .bg(theme::primary())

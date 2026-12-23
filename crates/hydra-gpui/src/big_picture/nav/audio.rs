@@ -41,7 +41,26 @@ pub fn set_enabled(enabled: bool) {
     ENABLED.with(|e| e.set(enabled));
 }
 
+/// The look's own sound for `cue`, made the first time it is heard.
+fn look_clip(cue: Cue) -> Option<Arc<wav::Clip>> {
+    use crate::big_picture::handheld::looks;
+    type Made = std::collections::HashMap<(&'static str, u8), Option<Arc<wav::Clip>>>;
+    thread_local! {
+        static MADE: std::cell::RefCell<Made> = std::cell::RefCell::new(Made::new());
+    }
+    let look = looks::used();
+    MADE.with(|made| {
+        made.borrow_mut()
+            .entry((look.id, cue as u8))
+            .or_insert_with(|| looks::clip(look.sounds, cue).map(Arc::new))
+            .clone()
+    })
+}
+
 fn clip(cue: Cue) -> Option<Arc<wav::Clip>> {
+    if let Some(clip) = look_clip(cue) {
+        return Some(clip);
+    }
     static CLIPS: OnceLock<[Option<Arc<wav::Clip>>; 4]> = OnceLock::new();
     let clips = CLIPS.get_or_init(|| {
         [BACK, LAUNCH, SCROLL, SELECT].map(|bytes| wav::decode_wav(bytes).map(Arc::new))

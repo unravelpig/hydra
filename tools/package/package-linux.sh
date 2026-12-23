@@ -199,6 +199,7 @@ cp "$REPO/crates/hydra-torrent/bridge/prebuilt/x64-linux/THIRD_PARTY_NOTICES.txt
 # the fonts embedded in the executable (SIL Open Font License)
 cp "$REPO/crates/hydra-gpui/assets/fonts/OFL.txt" "$PAYLOAD/licenses/OFL-NotoSans.txt"
 cp "$REPO/crates/hydra-gpui/assets/fonts/OFL-SpaceGrotesk.txt" "$PAYLOAD/licenses/"
+cp "$REPO/crates/hydra-gpui/assets/fonts/OFL-Jersey15.txt" "$PAYLOAD/licenses/"
 # the Rust crates' licenses (cargo-about with about.toml and about.hbs). CI
 # must have it; a local run without it only warns.
 # keep in sync with ABOUT_VERSION in .github/workflows/build.yml

@@ -58,7 +58,7 @@ pub fn anchor_box(
         .gap(px(theme::spacing(3.)))
         .p(px(pad))
         .when(with_subtitle, |d| d.h(px(48.)).py(px(theme::SPACING_UNIT)))
-        .rounded(px(theme::SPACING_UNIT))
+        .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
         .map(|d| if collapsed { d.w(px(48.)) } else { d.w_full() })
         .text_color(if active {
             theme::primary()
@@ -128,9 +128,9 @@ impl RouteAnchor {
             AnchorIcon::Game(image) => div()
                 .flex_none()
                 .size(px(32.))
-                .rounded(px(theme::SPACING_UNIT / 2.))
+                .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT / 2.)))
                 .overflow_hidden()
-                .children(image.map(|image| img(image).size(px(32.)).rounded(px(2.)))),
+                .children(image.map(|image| img(image).size(px(32.)).rounded(px(crate::big_picture::theme::corner(2.))))),
         };
         let item = self.focus_item();
         let anchor = anchor_box(

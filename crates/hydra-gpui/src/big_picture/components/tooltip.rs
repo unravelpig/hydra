@@ -167,7 +167,7 @@ impl Tooltip {
             .relative()
             .flex()
             .flex_none()
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .bg(theme::secondary())
             .text_color(crate::big_picture::theme::white(1.))
             .text_size(px(14.))

@@ -324,12 +324,12 @@ pub fn render(state: &AccountPrivacyState, width: f32, window: &mut Window) -> A
                             .child(match avatar {
                                 Some(image) => img(ImageSource::Render(image))
                                     .size(px(40.))
-                                    .rounded_full()
+                                    .rounded(crate::big_picture::theme::pill())
                                     .object_fit(ObjectFit::Cover)
                                     .into_any_element(),
                                 None => div()
                                     .size(px(40.))
-                                    .rounded_full()
+                                    .rounded(crate::big_picture::theme::pill())
                                     .bg(theme::secondary())
                                     .flex()
                                     .items_center()

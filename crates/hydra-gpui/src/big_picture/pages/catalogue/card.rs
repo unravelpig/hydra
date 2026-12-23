@@ -236,7 +236,7 @@ impl CatalogueCard<'_> {
             .flex_col()
             .gap(px(theme::spacing(2.)))
             .w(px(self.width))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .border_1()
             .border_color(gpui::transparent_black())
             .when(lit, |d| {
@@ -253,7 +253,7 @@ impl CatalogueCard<'_> {
                     .flex_none()
                     .w(px(image_w))
                     .h(px(image_h))
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .overflow_hidden()
                     .when(hover, |d| {
                         let open = self.on_open.clone();
@@ -304,7 +304,7 @@ impl CatalogueCard<'_> {
                 .absolute()
                 .inset_0()
                 .size_full()
-                .rounded(px(HANDHELD_RADIUS))
+                .rounded(px(crate::big_picture::theme::corner(HANDHELD_RADIUS)))
                 .object_fit(ObjectFit::Fill)
                 .into_any_element()
         };
@@ -373,7 +373,7 @@ impl CatalogueCard<'_> {
                     .flex_none()
                     .w(px(w))
                     .h(px(h))
-                    .rounded(px(HANDHELD_RADIUS))
+                    .rounded(px(crate::big_picture::theme::corner(HANDHELD_RADIUS)))
                     .bg(theme::white(0.06))
                     .when(hover, |d| {
                         let open = self.on_open.clone();
@@ -429,7 +429,7 @@ fn standard_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement>
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .bg(theme::surface())
             .child(icon("question", 28., theme::text_secondary()))
             .into_any_element()
@@ -443,7 +443,7 @@ fn standard_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement>
                 .absolute()
                 .inset_0()
                 .size_full()
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
         ),
@@ -850,7 +850,7 @@ fn classics_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement>
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(6.))
+                                .rounded(px(crate::big_picture::theme::corner(6.)))
                                 .border_1()
                                 .border_color(white(0.16))
                                 .bg(rgba8(38, 38, 42, 0.9))
@@ -895,7 +895,7 @@ fn classics_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement>
             .inset_0()
             .size_full()
             // the button's rounded clip (GPUI's overflow clip is square)
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .opacity(0.78)
             .object_fit(ObjectFit::Fill)
     });
@@ -979,17 +979,17 @@ fn classics_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement>
         let lit = |c: u8| rgba8(c, c, c, 0.14);
         placed(spine_box)
             .transform(spine_transform)
-            .rounded(px(4.))
+            .rounded(px(crate::big_picture::theme::corner(4.)))
             .overflow_hidden()
             .child(
                 img(ImageSource::Render(image))
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(px(4.))
+                    .rounded(px(crate::big_picture::theme::corner(4.)))
                     .object_fit(ObjectFit::Fill),
             )
-            .child(div().absolute().inset_0().rounded(px(4.)).shadow(vec![
+            .child(div().absolute().inset_0().rounded(px(crate::big_picture::theme::corner(4.))).shadow(vec![
                 // white .14 through brightness 0.45
                 crate::big_picture::components::css_shadow(8., 0., 10., lit(115)).inset(),
                 crate::big_picture::components::css_shadow(-8., 0., 10., crate::theme::black(0.5))
@@ -1021,7 +1021,7 @@ fn classics_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement>
             .child(
                 img(ImageSource::Render(image))
                     .size_full()
-                    .rounded(px(4.))
+                    .rounded(px(crate::big_picture::theme::corner(4.)))
                     .object_fit(ObjectFit::Fill),
             )
     });
@@ -1045,7 +1045,7 @@ fn classics_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement>
             .into_any_element(),
         // until the cover loads: the box itself
         None => case_rect()
-            .rounded(px(4.))
+            .rounded(px(crate::big_picture::theme::corner(4.)))
             .border_1()
             .border_color(white(0.22))
             .bg(rgba8(17, 17, 17, 1.))
@@ -1058,7 +1058,7 @@ fn classics_media(game: &Edge, w: f32, h: f32, scale: f32) -> Option<AnyElement>
         .when(group, |d| d.transform_group())
         // the drop shadow: 0 12px 18px rgba(0,0,0,.42), the blur taken as the
         // standard deviation
-        .child(case_rect().rounded(px(4.)).shadow(vec![
+        .child(case_rect().rounded(px(crate::big_picture::theme::corner(4.))).shadow(vec![
             crate::big_picture::components::css_shadow(0., 12., 36., crate::theme::black(0.42)),
         ]))
         .child(front)
@@ -1104,7 +1104,7 @@ fn classics_vignette(w: u32, h: u32) -> Option<gpui::Img> {
             .absolute()
             .inset_0()
             .size_full()
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .object_fit(ObjectFit::Fill)
     })
 }
@@ -1120,7 +1120,7 @@ pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement 
                 div()
                     .w(px(w))
                     .h(px(h))
-                    .rounded(px(HANDHELD_RADIUS))
+                    .rounded(px(crate::big_picture::theme::corner(HANDHELD_RADIUS)))
                     .overflow_hidden()
                     .child(skeleton(2800., window).size_full()),
             )
@@ -1128,7 +1128,7 @@ pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement 
                 skeleton(2800., window)
                     .w(gpui::relative(0.7))
                     .h(px(18.))
-                    .rounded(px(4.)),
+                    .rounded(px(crate::big_picture::theme::corner(4.))),
             )
             .into_any_element();
     }
@@ -1140,7 +1140,7 @@ pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement 
             .flex_none()
             .w(px(image_w))
             .h(px(image_h))
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .overflow_hidden()
             .bg(crate::theme::rgba8(12, 12, 15, 0.98))
             // the cover backdrop: blurred, at 0.68
@@ -1151,7 +1151,7 @@ pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement 
             .flex_none()
             .w(px(image_w))
             .h(px(image_h))
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
             .overflow_hidden()
             .child(skeleton(2800., window).size_full())
     };
@@ -1159,7 +1159,7 @@ pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement 
         skeleton(2800., window)
             .w(gpui::relative(w))
             .h(px(h))
-            .rounded(px(theme::spacing(0.75)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(0.75))))
     };
     let anchor = |window: &mut Window| {
         // a medium source anchor's skeleton: 92 x 32
@@ -1167,7 +1167,7 @@ pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement 
             .flex_none()
             .w(px(92.))
             .min_h(px(32.))
-            .rounded(px(theme::SPACING_UNIT))
+            .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
     };
     div()
         .flex()
@@ -1176,7 +1176,7 @@ pub fn skeleton_card(mode: Mode, width: f32, window: &mut Window) -> AnyElement 
         .w(px(width))
         .border_1()
         .border_color(gpui::transparent_black())
-        .rounded(px(theme::spacing(2.)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
         .overflow_hidden()
         .child(image)
         .child(

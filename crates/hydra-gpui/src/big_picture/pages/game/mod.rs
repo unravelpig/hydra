@@ -2208,7 +2208,7 @@ fn playtime_bar(
         .justify_between()
         .min_h(px(76.))
         .p(px(16.))
-        .rounded(px(12.))
+        .rounded(px(crate::big_picture::theme::corner(12.)))
         .bg(theme::secondary())
         .child(
             div()

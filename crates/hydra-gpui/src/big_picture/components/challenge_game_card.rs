@@ -121,7 +121,7 @@ impl ChallengeGameCard {
             .gap(px(theme::spacing(4.)))
             .w_full()
             .min_w_0()
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .border_1()
             .border_color(gpui::transparent_black())
             .when(lit, |d| {
@@ -137,7 +137,7 @@ impl ChallengeGameCard {
                     .w(px(cover_w))
                     // aspect-ratio: the height stays fractional, as Chromium's
                     .aspect_ratio(200. / 103.)
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .overflow_hidden()
                     .bg(theme::surface())
                     .children(cover_media(self.cover)),

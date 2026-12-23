@@ -856,7 +856,7 @@ fn skeleton_grid(list_w: f32, window: &mut Window) -> AnyElement {
                 .flex_none()
                 .w(px(w))
                 .h(px(w * 9. / 16.))
-                .rounded(px(12.))
+                .rounded(px(crate::big_picture::theme::corner(12.)))
         })));
     }
     div()

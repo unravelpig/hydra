@@ -122,7 +122,7 @@ impl Chip {
             .gap(px(theme::SPACING_UNIT))
             .py(px(theme::SPACING_UNIT))
             .px(px(theme::spacing(2.)))
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .when(self.variant == Variant::Solid, |d| d.bg(theme::surface()))
             .child(content);
         if let Some(remove) = self.on_remove.clone() {
@@ -137,7 +137,7 @@ impl Chip {
                     .justify_center()
                     .mt(px(theme::spacing(0.5)))
                     .p(px(theme::SPACING_UNIT))
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .transitions(|t| t.bg(css(200, crate::theme::ease_in_out)))
                     .child(close_icon(&group, pointer))
                     .when(pointer, |d| {
@@ -185,7 +185,7 @@ impl Chip {
 
 /// A color dot: an 11px circle.
 pub fn color_dot(color: Rgba) -> Div {
-    div().flex_none().size(px(11.)).rounded_full().bg(color)
+    div().flex_none().size(px(11.)).rounded(crate::big_picture::theme::pill()).bg(color)
 }
 
 /// The 14px X icon in the close button's color (`--text-secondary`,

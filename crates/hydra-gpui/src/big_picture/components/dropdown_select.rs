@@ -320,7 +320,7 @@ impl DropdownSelect {
                 }
             })
             .px(px(self.trigger_size.map_or(theme::spacing(4.), |t| t.1)))
-            .rounded(px(corner))
+            .rounded(px(crate::big_picture::theme::corner(corner)))
             .border_1()
             .border_color(border)
             .bg(if handheld {
@@ -568,11 +568,11 @@ impl DropdownSelect {
                         .w(px(width))
                         .h(px(height))
                         .overflow_y_scroll()
-                        .rounded(px(if handheld {
+                        .rounded(px(crate::big_picture::theme::corner(if handheld {
                             HANDHELD_CORNER
                         } else {
                             theme::spacing(2.)
-                        }))
+                        })))
                         .border_1()
                         .border_color(theme::secondary_border())
                         // color-mix(surface 92%, background)

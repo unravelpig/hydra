@@ -107,7 +107,7 @@ fn count_pill(count: i64) -> gpui::Div {
         .flex_none()
         .px(px(theme::spacing(1.5)))
         .py(px(theme::spacing(0.5)))
-        .rounded(px(6.))
+        .rounded(px(crate::big_picture::theme::corner(6.)))
         .bg(theme::secondary())
         .text_color(theme::text_secondary())
         .text_size(px(14.))
@@ -126,7 +126,7 @@ fn empty_box(glyph: &str, title: SharedString, description: Option<SharedString>
         .p(px(theme::spacing(4.)))
         .border_1()
         .border_color(theme::secondary_border())
-        .rounded(px(theme::spacing(2.)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
         .bg(theme::surface())
         .text_color(theme::text_secondary())
         .child(icon(glyph, 36., theme::text_secondary()))
@@ -254,7 +254,7 @@ fn souvenir_sync_status(
             .p(px(theme::spacing(3.)))
             .border_1()
             .border_color(theme::secondary_border())
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .bg(theme::surface())
             .child(icon("warning-circle", 24., theme::text_secondary()))
             .child(
@@ -688,7 +688,7 @@ pub fn screenshots_section(s: ScreenshotsSection, window: &mut Window) -> AnyEle
             .p(px(theme::spacing(4.)))
             .border_1()
             .border_color(theme::secondary_border())
-            .rounded(px(theme::spacing(2.)))
+            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
             .bg(theme::surface())
             .text_color(theme::text_secondary())
             .child(icon("warning-circle", 36., theme::text_secondary()))
@@ -864,7 +864,7 @@ fn activity_item(
         .w_full()
         .min_w_0()
         .overflow_hidden()
-        .rounded(px(theme::spacing(2.) - 1.))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.) - 1.)))
         .child(
             div()
                 .relative()
@@ -875,7 +875,7 @@ fn activity_item(
                 // row 0.75px high at 1280x720
                 .aspect_ratio(crate::big_picture::pages::screenshots::exact_ratio(mw, mh))
                 .overflow_hidden()
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                 .bg(theme::surface())
                 .children(picture.as_ref().and_then(art::Art::image).map(|image| {
                     // the row's own corners clip the left side
@@ -883,9 +883,9 @@ fn activity_item(
                         .absolute()
                         .inset_0()
                         .size_full()
-                        .rounded(px(theme::SPACING_UNIT))
-                        .rounded_tl(px(theme::spacing(2.) - 1.))
-                        .rounded_bl(px(theme::spacing(2.) - 1.))
+                        .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
+                        .rounded_tl(px(crate::big_picture::theme::corner(theme::spacing(2.) - 1.)))
+                        .rounded_bl(px(crate::big_picture::theme::corner(theme::spacing(2.) - 1.)))
                         .object_fit(ObjectFit::Fill)
                 })),
         )
@@ -940,7 +940,7 @@ fn activity_item(
             theme::secondary_border(),
             level,
         ))
-        .rounded(px(theme::spacing(2.)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
         .bg(super::super::library::fade(theme::surface(), level))
         .when(nav::pointer_events(), |d| d.cursor_pointer())
         .child(content)
@@ -1186,7 +1186,7 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
                         let content = achievement_group_content(group, &language, now, scale);
                         if !s.own {
                             return div()
-                                .rounded(px(theme::spacing(2.)))
+                                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                                 .overflow_hidden()
                                 .child(content)
                                 .into_any_element();
@@ -1212,11 +1212,11 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
                         let body = div()
                             .id(SharedString::from(id.clone()))
                             .relative()
-                            .rounded(px(theme::spacing(2.)))
+                            .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                             .when(nav::pointer_events(), |d| d.cursor_pointer())
                             .child(
                                 div()
-                                    .rounded(px(theme::spacing(2.)))
+                                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                                     .overflow_hidden()
                                     .child(content),
                             )
@@ -1346,7 +1346,7 @@ fn square(url: &str, d: f32, radius: f32, scale: f32) -> Option<AnyElement> {
         img(ImageSource::Render(image))
             .flex_none()
             .size(px(d))
-            .rounded(px(radius))
+            .rounded(px(crate::big_picture::theme::corner(radius)))
             .object_fit(ObjectFit::Fill)
             .into_any_element(),
     )
@@ -1425,7 +1425,7 @@ fn locked_icon(
         .relative()
         .flex_none()
         .size(px(d))
-        .rounded(px(radius))
+        .rounded(px(crate::big_picture::theme::corner(radius)))
         .overflow_hidden()
         .bg(theme::secondary_hover())
         .child(div().absolute().inset_0().bg(gpui::linear_gradient(
@@ -1439,7 +1439,7 @@ fn locked_icon(
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(px(radius))
+                    .rounded(px(crate::big_picture::theme::corner(radius)))
                     .object_fit(ObjectFit::Fill)
                     .when(dim, |i| i.opacity(0.78))
                     .blur(px(blur)),
@@ -1600,7 +1600,7 @@ fn locked_achievements(own: bool, width: f32, scale: f32) -> AnyElement {
                 .flex_col()
                 .gap(px(4.))
                 .min_w_0()
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                 .overflow_hidden()
                 .child(header)
                 .child(div().flex().flex_col().gap(px(4.)).children(rows)),
@@ -1626,14 +1626,14 @@ fn locked_achievements(own: bool, width: f32, scale: f32) -> AnyElement {
             div()
                 .absolute()
                 .inset_0()
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                 .overflow_hidden()
                 .children(veil.map(|image| {
                     img(ImageSource::Render(image))
                         .absolute()
                         .inset_0()
                         .size_full()
-                        .rounded(px(theme::spacing(2.)))
+                        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                         .object_fit(ObjectFit::Fill)
                 }))
                 .child(
@@ -1885,7 +1885,7 @@ fn friend_row(
         .min_h(px(76.))
         .min_w_0()
         .p(px(theme::spacing(2.)))
-        .rounded(px(theme::spacing(2.)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
         .bg(theme::secondary())
         .when(nav::pointer_events(), |d| d.cursor_pointer())
         .child(
@@ -1947,8 +1947,8 @@ fn view_all(last_friend: Option<&str>, first_achievement: Option<&str>) -> AnyEl
         .justify_center()
         .w_full()
         .min_h(px(48.))
-        .rounded_bl(px(theme::spacing(2.)))
-        .rounded_br(px(theme::spacing(2.)))
+        .rounded_bl(px(crate::big_picture::theme::corner(theme::spacing(2.))))
+        .rounded_br(px(crate::big_picture::theme::corner(theme::spacing(2.))))
         .bg(if lit {
             theme::secondary_hover()
         } else {

@@ -340,7 +340,7 @@ pub fn render(
                     .flex_col()
                     .gap(px(24.))
                     .min_w_0()
-                    .rounded(px(12.))
+                    .rounded(px(crate::big_picture::theme::corner(12.)))
                     .text_color(white(0.8))
                     .children(blocks)
                     .when(focus_visible, |d| d.child(outline(2., 4., 12., white(1.)))),
@@ -617,7 +617,7 @@ fn video(src: Option<&str>, poster: Option<&str>, cx: &mut Ctx) -> AnyElement {
             img(ImageSource::Render(image))
                 .w(px(cx.width))
                 .h(px(cx.width / aspect.max(0.01)))
-                .rounded(px(5.))
+                .rounded(px(crate::big_picture::theme::corner(5.)))
                 .object_fit(ObjectFit::Fill)
                 .into_any_element()
         }
@@ -626,7 +626,7 @@ fn video(src: Option<&str>, poster: Option<&str>, cx: &mut Ctx) -> AnyElement {
             None => div()
                 .w_full()
                 .h(px(cx.width * 150. / 300.))
-                .rounded(px(5.))
+                .rounded(px(crate::big_picture::theme::corner(5.)))
                 .into_any_element(),
         },
     };
@@ -668,7 +668,7 @@ fn picture(src: &str, cx: &mut Ctx) -> AnyElement {
                 return img(picture)
                     .w(px(w as f32 / cx.scale))
                     .h(px(h / cx.scale))
-                    .rounded(px(5.))
+                    .rounded(px(crate::big_picture::theme::corner(5.)))
                     .object_fit(ObjectFit::Fill)
                     .into_any_element();
             }
@@ -688,7 +688,7 @@ fn picture(src: &str, cx: &mut Ctx) -> AnyElement {
         Some((image, (pw, ph))) => img(ImageSource::Render(image))
             .w(px(pw as f32 / cx.scale))
             .h(px(ph as f32 / cx.scale))
-            .rounded(px(5.))
+            .rounded(px(crate::big_picture::theme::corner(5.)))
             .object_fit(ObjectFit::Fill)
             .into_any_element(),
         // an image without its picture yet takes no height

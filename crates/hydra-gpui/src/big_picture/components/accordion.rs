@@ -92,18 +92,18 @@ impl Accordion {
             .px(px(theme::spacing(4.)))
             .bg(theme::secondary())
             .text_color(theme::text())
-            .rounded_tl(px(theme::spacing(2.)))
-            .rounded_tr(px(theme::spacing(2.)))
-            .rounded_bl(px(if is_open {
+            .rounded_tl(px(crate::big_picture::theme::corner(theme::spacing(2.))))
+            .rounded_tr(px(crate::big_picture::theme::corner(theme::spacing(2.))))
+            .rounded_bl(px(crate::big_picture::theme::corner(if is_open {
                 theme::SPACING_UNIT
             } else {
                 theme::spacing(2.)
-            }))
-            .rounded_br(px(if is_open {
+            })))
+            .rounded_br(px(crate::big_picture::theme::corner(if is_open {
                 theme::SPACING_UNIT
             } else {
                 theme::spacing(2.)
-            }))
+            })))
             .when(nav::pointer_events(), |d| d.cursor_pointer())
             .child(
                 div()
@@ -161,10 +161,10 @@ impl Accordion {
                 .w_full()
                 .p(px(theme::spacing(4.)))
                 .bg(theme::secondary())
-                .rounded_tl(px(theme::SPACING_UNIT))
-                .rounded_tr(px(theme::SPACING_UNIT))
-                .rounded_bl(px(theme::spacing(2.)))
-                .rounded_br(px(theme::spacing(2.)))
+                .rounded_tl(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
+                .rounded_tr(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
+                .rounded_bl(px(crate::big_picture::theme::corner(theme::spacing(2.))))
+                .rounded_br(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                 .child(fx::probe(probe_key))
                 .child(self.content);
             div()

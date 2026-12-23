@@ -81,6 +81,36 @@ pub fn library_game_items(
                 .on_select(options),
         );
     }
+    if crate::big_picture::handheld::enabled() {
+        use crate::big_picture::handheld::dialogs;
+        // (once the menu has closed and given the focus back)
+        let later = |open: fn(&str, &str, &mut gpui::App)| {
+            let (key, title) = (game.id().to_string(), game.title().to_string());
+            Handler::new(move |window, _| {
+                let (key, title) = (key.clone(), title.clone());
+                window.on_next_frame(move |window, _| {
+                    window.on_next_frame(move |_, cx| open(&key, &title, cx));
+                });
+                window.refresh();
+            })
+        };
+        items.push(
+            ContextMenuItem::new(
+                "note",
+                crate::app::tr_or("big_picture.note_menu", "Note"),
+            )
+            .icon("pencil-simple", 18.)
+            .on_select(later(dialogs::note)),
+        );
+        items.push(
+            ContextMenuItem::new(
+                "collections",
+                crate::app::tr_or("big_picture.shelf_add", "Add to a collection"),
+            )
+            .icon("books", 18.)
+            .on_select(later(dialogs::in_shelves)),
+        );
+    }
     let downloaded = game
         .download()
         .and_then(|d| d.get("downloadPath"))

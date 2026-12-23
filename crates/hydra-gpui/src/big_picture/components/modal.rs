@@ -418,7 +418,7 @@ impl Modal {
                 .max_w_full()
                 .max_h(px(max_h))
                 .when_some(style.height, |d, h| d.h(px(h)))
-                .rounded(px(style.radius))
+                .rounded(px(crate::big_picture::theme::corner(style.radius)))
                 .bg(style.background)
                 .border_1()
                 .border_color(style.border)
@@ -469,7 +469,7 @@ fn back_button(on_back: Handler, pointer: bool, shift: f32) -> gpui::Stateful<gp
         .items_center()
         .justify_center()
         .p(px(theme::SPACING_UNIT))
-        .rounded(px(theme::spacing(1.5)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(1.5))))
         .opacity(0.8)
         .transitions(|t| t.opacity(css(200, crate::theme::ease_in_out)))
         .when(shift != 0., |d| {

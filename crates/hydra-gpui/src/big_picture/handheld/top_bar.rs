@@ -239,7 +239,7 @@ impl BigPicture {
                 .left(px(-4.))
                 .right(px(-4.))
                 .bottom(px(-4.))
-                .rounded_full()
+                .rounded(crate::big_picture::theme::pill())
                 .border(px(2.))
                 .border_color(theme::white(0.9))
         };
@@ -267,7 +267,7 @@ impl BigPicture {
                         .items_center()
                         .justify_center()
                         .size(px(40.))
-                        .rounded_full()
+                        .rounded(crate::big_picture::theme::pill())
                         .bg(theme::white(0.12))
                         .child(icon("arrow-left-bold", 20., theme::white(1.)))
                         .when(nav::is_focus_visible(BACK_ID), |d| d.child(ring())),
@@ -318,7 +318,7 @@ impl BigPicture {
                             .items_center()
                             .h(px(40.))
                             .px(px(theme::spacing(4.)))
-                            .rounded_full()
+                            .rounded(crate::big_picture::theme::pill())
                             .text_size(px(17.))
                             .line_height(theme::normal_line_height(17.))
                             .font_weight(FontWeight::BOLD)
@@ -415,7 +415,7 @@ impl BigPicture {
                 .left(px(-4.))
                 .right(px(-4.))
                 .bottom(px(-4.))
-                .rounded_full()
+                .rounded(crate::big_picture::theme::pill())
                 .border(px(2.))
                 .border_color(theme::white(0.9))
         };
@@ -448,7 +448,7 @@ impl BigPicture {
                     .justify_center()
                     .ml(px(theme::spacing(4.)))
                     .size(px(40.))
-                    .rounded_full()
+                    .rounded(crate::big_picture::theme::pill())
                     .bg(theme::white(0.12))
                     .child(icon("bell", 20., theme::white(1.)))
                     .when(unread > 0, |d| {
@@ -458,7 +458,7 @@ impl BigPicture {
                                 .top(px(1.))
                                 .right(px(1.))
                                 .size(px(11.))
-                                .rounded_full()
+                                .rounded(crate::big_picture::theme::pill())
                                 .border(px(2.))
                                 .border_color(theme::shade(1.))
                                 .bg(crate::big_picture::handheld::accent()),
@@ -485,13 +485,13 @@ impl BigPicture {
                     .justify_center()
                     .ml(px(theme::spacing(3.)))
                     .size(px(40.))
-                    .rounded_full()
+                    .rounded(crate::big_picture::theme::pill())
                     .bg(theme::white(0.12))
                     .map(|d| match avatar {
                         Some(image) => d.child(
                             gpui::img(gpui::ImageSource::Render(image))
                                 .size(px(40.))
-                                .rounded_full()
+                                .rounded(crate::big_picture::theme::pill())
                                 .object_fit(gpui::ObjectFit::Cover),
                         ),
                         None => d.child(icon("user", 20., theme::white(1.))),

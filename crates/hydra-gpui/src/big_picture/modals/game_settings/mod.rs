@@ -578,7 +578,7 @@ pub(super) fn chromium_line(line_height: f32) -> f32 {
 pub(super) fn line_count(text: &str, size: f32, width: f32, window: &Window) -> usize {
     let run = gpui::TextRun {
         len: text.len(),
-        font: gpui::font(theme::FONT),
+        font: gpui::font(theme::font()),
         color: gpui::Hsla::default(),
         background_color: None,
         underline: None,

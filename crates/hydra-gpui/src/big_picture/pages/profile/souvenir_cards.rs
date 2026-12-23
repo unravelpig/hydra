@@ -282,7 +282,7 @@ fn card(
             .w_full()
             .h(px(h))
             .flex_none()
-            .rounded(px(12.))
+            .rounded(px(crate::big_picture::theme::corner(12.)))
             .bg(theme::surface())
             .when_some(edge, |d, (r, g, b)| {
                 d.border_1()
@@ -293,7 +293,7 @@ fn card(
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(12.))
+                    .rounded(px(crate::big_picture::theme::corner(12.)))
                     .overflow_hidden()
                     .when(failed || image.is_none(), |d| {
                         // no picture: the image icon at 0.55 opacity
@@ -314,7 +314,7 @@ fn card(
                             .child(
                                 img(ImageSource::Render(image))
                                     .size_full()
-                                    .rounded(px(12.))
+                                    .rounded(px(crate::big_picture::theme::corner(12.)))
                                     .object_fit(ObjectFit::Fill),
                             )
                             .when(warn, |d| {
@@ -343,7 +343,7 @@ fn card(
                 .items_center()
                 .justify_center()
                 .size(px(40.))
-                .rounded(px(6.))
+                .rounded(px(crate::big_picture::theme::corner(6.)))
                 .overflow_hidden()
                 .bg(theme::surface())
                 .map(|d| {
@@ -355,7 +355,7 @@ fn card(
                                 .absolute()
                                 .inset_0()
                                 .size_full()
-                                .rounded(px(6.))
+                                .rounded(px(crate::big_picture::theme::corner(6.)))
                                 .object_fit(ObjectFit::Cover),
                         )
                     }
@@ -409,7 +409,7 @@ fn card(
                             div()
                                 .flex_none()
                                 .size(px(16.))
-                                .rounded(px(4.))
+                                .rounded(px(crate::big_picture::theme::corner(4.)))
                                 .overflow_hidden()
                                 .flex()
                                 .items_center()
@@ -467,7 +467,7 @@ fn actions(souvenir: &Value, id: &str) -> AnyElement {
             .h(px(32.))
             .border_1()
             .border_color(theme::white(0.15))
-            .rounded(px(6.))
+            .rounded(px(crate::big_picture::theme::corner(6.)))
             .bg(theme::rgba8(0, 0, 0, 0.4))
             .backdrop_blur(px(8.))
             .shadow(vec![crate::big_picture::components::css_shadow(

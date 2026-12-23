@@ -49,6 +49,12 @@ pub static FONTS: &[&[u8]] = &[
     include_bytes!("../assets/fonts/SpaceGrotesk-Medium.ttf"),
     include_bytes!("../assets/fonts/SpaceGrotesk-SemiBold.ttf"),
     include_bytes!("../assets/fonts/SpaceGrotesk-Bold.ttf"),
+    // the handheld layout's pixel looks (SIL Open Font License)
+    // Jersey 15 at the size of the other font
+    include_bytes!("../assets/fonts/HydraPixel-Regular.ttf"),
+    include_bytes!("../assets/fonts/HydraPixel-Medium.ttf"),
+    include_bytes!("../assets/fonts/HydraPixel-SemiBold.ttf"),
+    include_bytes!("../assets/fonts/HydraPixel-Bold.ttf"),
 ];
 
 macro_rules! emulators {

@@ -1007,7 +1007,7 @@ impl CataloguePage {
                                     .w_full()
                                     .min_h(px(40.))
                                     .px(px(16.))
-                                    .rounded(px(6.))
+                                    .rounded(px(crate::big_picture::theme::corner(6.)))
                                     .border_1()
                                     .border_color(gpui::transparent_black())
                                     .text_color(theme::text_secondary())
@@ -1024,7 +1024,7 @@ impl CataloguePage {
                                             .items_center()
                                             .justify_center()
                                             .size(px(22.))
-                                            .rounded_full()
+                                            .rounded(crate::big_picture::theme::pill())
                                             .bg(rgba8(255, 255, 255, 1.))
                                             .child(icon("x-bold", 14., theme::background())),
                                     )
@@ -1060,7 +1060,7 @@ fn filter_checkbox(
             .justify_center()
             .size(px(16.))
             .ml_auto()
-            .rounded(px(4.))
+            .rounded(px(crate::big_picture::theme::corner(4.)))
             .bg(rgba8(217, 217, 217, 1.))
             .child(icon("x-bold", 12., rgba8(11, 11, 11, 1.)))
     } else {
@@ -1071,7 +1071,7 @@ fn filter_checkbox(
             .justify_center()
             .size(px(16.))
             .ml_auto()
-            .rounded(px(4.))
+            .rounded(px(crate::big_picture::theme::corner(4.)))
             .border_1()
             .border_color(rgba8(217, 217, 217, 1.))
             .when(checked, |d| d.bg(rgba8(217, 217, 217, 1.)))
@@ -1093,19 +1093,19 @@ fn filter_checkbox(
         .p(px(16.))
         .border_1()
         .border_color(white(0.02))
-        .rounded(px(10.))
+        .rounded(px(crate::big_picture::theme::corner(10.)))
         .bg(theme::secondary())
         .text_color(theme::text())
         .when(pointer, |d| d.cursor_pointer())
         // a 1.5px rgba(255, 255, 255, 0.86) inset ring: inside the border
         .when(focused, |d| {
-            d.child(div().absolute().inset_0().rounded(px(9.)).shadow(vec![
+            d.child(div().absolute().inset_0().rounded(px(crate::big_picture::theme::corner(9.))).shadow(vec![
                         gpui::BoxShadow::new(px(0.), px(0.), white(0.86))
                             .spread_radius(px(1.5))
                             .inset(),
                     ]))
         })
-        .child(div().flex_none().size(px(12.)).rounded_full().bg(color))
+        .child(div().flex_none().size(px(12.)).rounded(crate::big_picture::theme::pill()).bg(color))
         .child(
             div()
                 .min_w_0()

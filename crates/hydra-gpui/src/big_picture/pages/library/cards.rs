@@ -628,17 +628,17 @@ pub(in crate::big_picture::pages) fn library_cover(
                         .absolute()
                         .inset_0()
                         .overflow_hidden()
-                        .rounded(px(4.))
+                        .rounded(px(crate::big_picture::theme::corner(4.)))
                         .bg(rgba8(10, 10, 10, 1.))
                         .children(backdrop.image().map(|bd| {
                             img(ImageSource::Render(bd))
                                 .absolute()
                                 .inset_0()
                                 .size_full()
-                                .rounded(px(4.))
+                                .rounded(px(crate::big_picture::theme::corner(4.)))
                                 .object_fit(ObjectFit::Fill)
                         }))
-                        .child(centered(div().w(px(w)).h(px(h)).rounded(px(4.)).shadow(
+                        .child(centered(div().w(px(w)).h(px(h)).rounded(px(crate::big_picture::theme::corner(4.))).shadow(
                             vec![
                                 crate::big_picture::components::css_shadow(
                                     0.,
@@ -661,7 +661,7 @@ pub(in crate::big_picture::pages) fn library_cover(
                             div()
                                 .w(px(w))
                                 .h(px(h))
-                                .rounded(px(4.))
+                                .rounded(px(crate::big_picture::theme::corner(4.)))
                                 .border_1()
                                 .border_color(white(0.12)),
                         ))
@@ -673,14 +673,14 @@ pub(in crate::big_picture::pages) fn library_cover(
                         .absolute()
                         .inset_0()
                         .overflow_hidden()
-                        .rounded(px(4.))
+                        .rounded(px(crate::big_picture::theme::corner(4.)))
                         .bg(rgba8(10, 10, 10, 1.))
                         .children(backdrop.image().map(|bd| {
                             img(ImageSource::Render(bd))
                                 .absolute()
                                 .inset_0()
                                 .size_full()
-                                .rounded(px(4.))
+                                .rounded(px(crate::big_picture::theme::corner(4.)))
                                 .object_fit(ObjectFit::Fill)
                         }))
                         .child(
@@ -698,7 +698,7 @@ pub(in crate::big_picture::pages) fn library_cover(
                                         .relative()
                                         .w(px(w + 2.))
                                         .h(px(h + 2.))
-                                        .rounded(px(4.))
+                                        .rounded(px(crate::big_picture::theme::corner(4.)))
                                         .shadow(vec![
                                             crate::big_picture::components::css_shadow(
                                                 0.,
@@ -726,14 +726,14 @@ pub(in crate::big_picture::pages) fn library_cover(
                                                 .top(px(1.))
                                                 .w(px(w))
                                                 .h(px(h))
-                                                .rounded(px(3.))
+                                                .rounded(px(crate::big_picture::theme::corner(3.)))
                                                 .object_fit(ObjectFit::Fill),
                                         )
                                         .child(
                                             div()
                                                 .absolute()
                                                 .inset_0()
-                                                .rounded(px(4.))
+                                                .rounded(px(crate::big_picture::theme::corner(4.)))
                                                 .border_1()
                                                 .border_color(white(0.12)),
                                         )
@@ -759,7 +759,7 @@ pub(in crate::big_picture::pages) fn library_cover(
                 .absolute()
                 .inset_0()
                 .size_full()
-                .rounded(px(cover_radius()))
+                .rounded(px(crate::big_picture::theme::corner(cover_radius())))
                 .object_fit(ObjectFit::Fill);
             match debug {
                 None => cover.into_any_element(),
@@ -837,7 +837,7 @@ pub(in crate::big_picture::pages) fn library_cover(
                 rainbow_badge(bg.image(), 28., 28.).child(
                     img(ImageSource::Render(icon_image))
                         .size(px(17.))
-                        .rounded(px(3.))
+                        .rounded(px(crate::big_picture::theme::corner(3.)))
                         .object_fit(ObjectFit::Contain),
                 ),
             );
@@ -874,7 +874,7 @@ pub(in crate::big_picture::pages) fn library_cover(
                             .items_center()
                             .justify_center()
                             .size(px(24.))
-                            .rounded(px(4.))
+                            .rounded(px(crate::big_picture::theme::corner(4.)))
                             .bg(black(0.4))
                             .border_1()
                             .border_color(white(0.15))
@@ -955,7 +955,7 @@ impl LibraryPage {
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .rounded(px(theme::SPACING_UNIT))
+                    .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .opacity(0.65 + 0.35 * sheen_level)
                     .object_fit(ObjectFit::Fill)
                     .into_any_element()
@@ -1140,7 +1140,7 @@ impl LibraryPage {
                         .flex_none()
                         .w(px(track))
                         .h(px(4.))
-                        .rounded_full()
+                        .rounded(crate::big_picture::theme::pill())
                         .overflow_hidden()
                         .bg(fade(color, 0.2))
                         .child(
@@ -1150,7 +1150,7 @@ impl LibraryPage {
                                 .bottom_0()
                                 .left_0()
                                 .w(px(track * value))
-                                .rounded_full()
+                                .rounded(crate::big_picture::theme::pill())
                                 .bg(color),
                         )
                         .children(shine_el.flatten()),
@@ -1163,7 +1163,7 @@ impl LibraryPage {
                 .items_center()
                 .justify_center()
                 .size(px(44.))
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                 .border_1()
                 .border_color(theme::secondary_border())
                 .bg(theme::secondary())
@@ -1259,7 +1259,7 @@ impl LibraryPage {
                 }))
                 .w(px(geom.width))
                 .h(px(geom.height))
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                 .border_1()
                 .border_color(fade(border, level))
                 .bg(fade(surface, level))
@@ -1269,7 +1269,7 @@ impl LibraryPage {
                         .flex_none()
                         .w(px(geom.cover_w))
                         .h(px(geom.cover_h))
-                        .rounded(px(theme::SPACING_UNIT))
+                        .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                         .overflow_hidden()
                         .bg(theme::surface())
                         .children(cover_media)
@@ -1298,7 +1298,7 @@ impl LibraryPage {
                 .items_center()
                 .justify_center()
                 .size(px(44.))
-                .rounded(px(theme::SPACING_UNIT))
+                .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                 .border_1()
                 .border_color(theme::secondary_border())
                 .bg(theme::secondary())
@@ -1394,7 +1394,7 @@ fn rainbow_badge(bg: Option<std::sync::Arc<gpui::RenderImage>>, w: f32, h: f32) 
         .flex_none()
         .w(px(w))
         .h(px(h))
-        .rounded(px(6.))
+        .rounded(px(crate::big_picture::theme::corner(6.)))
         .shadow(vec![crate::big_picture::components::css_shadow(
             0.,
             2.,
@@ -1413,7 +1413,7 @@ fn rainbow_badge(bg: Option<std::sync::Arc<gpui::RenderImage>>, w: f32, h: f32) 
 /// The width of a 12px medium label.
 fn text_width_12(text: &str, window: &mut Window) -> f32 {
     let mut style = window.text_style();
-    style.font_family = theme::FONT.into();
+    style.font_family = theme::font().into();
     style.font_size = px(12.).into();
     style.font_weight = FontWeight::MEDIUM;
     let run = style.to_run(text.len());

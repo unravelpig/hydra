@@ -193,6 +193,24 @@ pub struct LibraryPage {
     origin: Rc<std::cell::Cell<gpui::Point<Pixels>>>,
 }
 
+/// The library on `tab`.
+pub(in crate::big_picture) fn open_tab(tab: &str, cx: &mut gpui::App) {
+    let tab = tab.to_string();
+    // (asked from inside the root's own update)
+    cx.defer(move |cx| {
+        if let Some(root) = crate::big_picture::root() {
+            root.update(cx, |root, cx| {
+                let page = &mut root.pages.library;
+                page.set_tab(&tab);
+                // (all of its games, whatever was being looked for)
+                page.filter_by = SecondaryFilter::AllGames;
+                page.search.set_value("", cx);
+                root.navigate("/library", false, cx);
+            });
+        }
+    });
+}
+
 impl LibraryPage {
     pub fn new(this: WeakEntity<BigPicture>, cx: &mut Context<BigPicture>) -> Self {
         let stored = |key: &str| crate::app::storage_get(key);
@@ -244,6 +262,13 @@ impl LibraryPage {
     fn set_tab(&mut self, tab: &str) {
         self.tab = tab.to_string();
         crate::app::storage_set(data::TAB_STORAGE_KEY, tab);
+    }
+
+    /// The collection the tab shows (the handheld layout's).
+    fn shelf(&self) -> Option<crate::services::shelves::Shelf> {
+        crate::big_picture::handheld::enabled()
+            .then(|| crate::services::shelves::of_tab(&self.tab))
+            .flatten()
     }
 
     fn set_view_mode(&mut self, mode: ViewMode) {
@@ -342,6 +367,14 @@ impl LibraryPage {
 
     /// The tab shown: a collection that failed to load falls back to "all".
     fn active_tab(&self) -> String {
+        if self.tab.starts_with(crate::services::shelves::TAB_PREFIX) {
+            // (it was deleted, or has no games any more)
+            return if self.shelf().is_some() {
+                self.tab.clone()
+            } else {
+                "all".into()
+            };
+        }
         let available = data::is_builtin_tab(&self.tab)
             || self
                 .collections
@@ -359,11 +392,21 @@ impl LibraryPage {
         let library = crate::big_picture::library::games();
         let search = self.search.value(cx);
         let tab = self.active_tab();
-        let key = format!(
+        let mut key = format!(
             "{tab}:{}:{}:{search}",
             self.sort_by.as_str(),
             self.filter_by.as_str()
         );
+        // a collection: every game, less those that are not in it
+        let shelf = self.shelf();
+        let tab = if shelf.is_some() { "all".into() } else { tab };
+        if let Some(shelf) = &shelf {
+            key.push_str(&format!(
+                ":{}:{}",
+                crate::services::shelves::version(),
+                shelf.games.len()
+            ));
+        }
         // a running game groups first (a change regroups)
         let running = super::game::running_games().running_game_ids();
         let same_library = self
@@ -374,7 +417,7 @@ impl LibraryPage {
         if same_library && key == self.data_key {
             return;
         }
-        self.data = Rc::new(if same_library {
+        let mut data = if same_library {
             data::regroup(
                 self.data.grouped.clone(),
                 &tab,
@@ -391,7 +434,13 @@ impl LibraryPage {
                 self.sort_by,
                 self.filter_by,
             )
-        });
+        };
+        if let Some(shelf) = shelf {
+            let grouped = &data.grouped;
+            data.filtered
+                .retain(|&index| shelf.games.contains(grouped[index].game.id()));
+        }
+        self.data = Rc::new(data);
         self.source = Some(library);
         self.data_key = key;
         self.running_ids = running;
@@ -484,6 +533,19 @@ impl LibraryPage {
             })
             .collect();
         collections.sort_by(|a, b| hydra_core::library::compare_titles(&a.1, &b.1));
+        // the handheld layout's own collections, with the ones on Home
+        if crate::big_picture::handheld::enabled() {
+            for shelf in crate::services::shelves::all().iter() {
+                let value = format!("{}{}", crate::services::shelves::TAB_PREFIX, shelf.id);
+                if (shelf.shown && !shelf.games.is_empty()) || self.tab == value {
+                    tabs.push(filters::TabSpec {
+                        focus_id: ids::tab_focus_id(&value),
+                        label: format!("{} ({})", shelf.label(), shelf.games.len()).into(),
+                        value,
+                    });
+                }
+            }
+        }
         for (id, name) in collections {
             let count = data::count_games_in_collection(&self.data.grouped, &id);
             tabs.push(filters::TabSpec {

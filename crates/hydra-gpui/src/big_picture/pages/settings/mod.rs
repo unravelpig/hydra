@@ -609,7 +609,7 @@ impl SettingsPage {
                                             .w_full()
                                             .h(px(56.))
                                             .px(px(theme::spacing(3.)))
-                                            .rounded(px(14.))
+                                            .rounded(px(crate::big_picture::theme::corner(14.)))
                                             .text_size(px(18.))
                                             .line_height(theme::normal_line_height(18.))
                                             .font_weight(gpui::FontWeight::MEDIUM)
@@ -623,7 +623,7 @@ impl SettingsPage {
                                                     .items_center()
                                                     .justify_center()
                                                     .size(px(36.))
-                                                    .rounded(px(10.))
+                                                    .rounded(px(crate::big_picture::theme::corner(10.)))
                                                     .bg(if is_selected {
                                                         theme::background()
                                                     } else {
@@ -683,7 +683,7 @@ impl SettingsPage {
                                                         .left(px(-4.))
                                                         .right(px(-4.))
                                                         .bottom(px(-4.))
-                                                        .rounded(px(18.))
+                                                        .rounded(px(crate::big_picture::theme::corner(18.)))
                                                         .border(px(2.))
                                                         .border_color(theme::white(0.9)),
                                                 )

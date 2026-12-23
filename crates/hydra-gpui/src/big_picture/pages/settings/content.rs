@@ -220,7 +220,7 @@ pub fn render(subscribed: bool, window: &mut Window) -> AnyElement {
                 } else {
                     theme::secondary_border()
                 })
-                .rounded(px(theme::spacing(2.)))
+                .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
                 .bg(theme::background())
                 .text_color(if can_manage {
                     theme::text()

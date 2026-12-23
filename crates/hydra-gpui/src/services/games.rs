@@ -160,6 +160,7 @@ fn on_running(running: Vec<Running>, cx: &mut App) {
     super::game_profile::running(&ids);
     if !ids.is_empty() {
         super::battery_use::watch();
+        super::play_diary::watch();
     }
     let (changed, started, shown_changed) = entity.update(cx, |g, cx| {
         g.session_ms = session;

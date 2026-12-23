@@ -442,7 +442,7 @@ fn disc_row(
         .p(px(theme::spacing(3.)))
         .border_1()
         .border_color(theme::white(0.05))
-        .rounded(px(theme::spacing(2.)))
+        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
         .bg(if selected {
             theme::secondary()
         } else {
