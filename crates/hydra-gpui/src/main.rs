@@ -66,6 +66,7 @@ mod titlebar;
 mod ui_thread;
 mod update_callout;
 mod update_indicator;
+mod web_profile;
 mod whats_new;
 
 use std::borrow::Cow;
@@ -233,6 +234,8 @@ fn main() {
     attach_console();
     hydra_launch::remember_startup_environment();
     hydra_launch::remove_appimage_library_path();
+    #[cfg(target_os = "linux")]
+    web_profile::prepare();
     let mut args = parse_args();
     // Xbox mode opening its home app: Big Picture, whatever the arguments
     let home_app_launch = hydra_fse::launched_as_home_app();
@@ -261,6 +264,7 @@ fn main() {
     {
         raw_args.push(hydra_core::big_picture::BIG_PICTURE_ARGUMENT.into());
     }
+    let restarted = hydra_update::apply::restarted(&raw_args);
     // started by the updater: the old build lets go of the lock first
     services::app_update::wait_for_previous(&raw_args);
     // restarted after a page panicked: the report, once the crashed run is gone
@@ -589,6 +593,9 @@ fn main() {
             .detach();
             if !start_hidden {
                 cx.activate(true);
+                if restarted && let Ok(window) = &window {
+                    let _ = window.update(cx, |_, window, _| services::main_window::raise(window));
+                }
             }
             if launch_big_picture {
                 once_running(big_picture::open_at_startup, cx);
@@ -623,8 +630,9 @@ fn main() {
                 services::fse_home::init(&epic_data);
                 services::epic::init(&epic_data);
                 services::epic_launch::init();
-                // the library's account sync (upload + merge, the sources)
+                // the library's account sync (upload + merge)
                 services::library_sync::init(cx);
+                services::download_sources::init();
                 // the Steam library watch (installs and uninstalls Steam makes)
                 services::steam_install_watch::watch_libraries();
                 // the screenshots (the hotkey, captures, uploads)

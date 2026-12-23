@@ -111,7 +111,6 @@ pub fn prefetch(viewport_width: f32) {
             let meta = data::load_metadata(Some(language));
             let key = SearchKey {
                 values: data::values(""),
-                download_source_ids: meta.download_source_ids(),
                 page_size,
             };
             let page = data::fetch_page(&key, 0);
@@ -257,7 +256,6 @@ impl CataloguePage {
     fn sync_key(&mut self, cx: &mut Context<BigPicture>) {
         let key = SearchKey {
             values: self.values.clone(),
-            download_source_ids: self.meta.download_source_ids(),
             page_size: self.page_size,
         };
         if self.search.key.as_ref() == Some(&key) {
@@ -464,7 +462,7 @@ impl CataloguePage {
                         Update::Tags(vec![]),
                         Update::Strings(F::Publishers, vec![]),
                         Update::Strings(F::Developers, vec![]),
-                        Update::Strings(F::DownloadSourceFingerprints, vec![]),
+                        Update::Strings(F::DownloadSourceIds, vec![]),
                     ],
                     cx,
                 );
