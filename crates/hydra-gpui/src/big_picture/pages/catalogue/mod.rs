@@ -11,7 +11,7 @@ mod card;
 mod data;
 mod filters_modal;
 mod geometry;
-mod header;
+pub(in crate::big_picture) mod header;
 
 use std::collections::HashMap;
 
@@ -172,6 +172,8 @@ pub struct CataloguePage {
     filters: filters_modal::FiltersModal,
     /// A pointer scroll holds off the focus auto-scroll, and its release
     /// timer's generation.
+    /// The focus the page last saw.
+    focus_seen: Option<String>,
     pointer_suppressed: bool,
     suppression_generation: u64,
     /// The scroll offset and card count the sentinel was last checked at.
@@ -194,6 +196,7 @@ impl CataloguePage {
             grid_overrides: HashMap::new(),
             filters_open: false,
             filters: Default::default(),
+            focus_seen: None,
             pointer_suppressed: false,
             suppression_generation: 0,
             sentinel_seen: None,
@@ -243,6 +246,11 @@ impl CataloguePage {
                 });
             },
         );
+    }
+
+    /// The search is at the top.
+    pub fn scroll_to_top(&mut self) {
+        self.scroll.set_offset(gpui::point(px(0.), px(0.)));
     }
 
     /// A new search key drops the results and searches again 200ms later.
@@ -616,6 +624,23 @@ impl CataloguePage {
             ((inner_w - column_gap() * (columns as f32 - 1.)) / columns as f32).max(0.);
 
         let grid_ids: Vec<String> = self.grid_item_ids();
+        // the handheld layout: on the first row, the page is at its top
+        if crate::big_picture::handheld::enabled() {
+            let focus = nav::current_focus_id();
+            if focus != self.focus_seen {
+                let on_top = focus
+                    .as_ref()
+                    .is_some_and(|id| grid_ids.iter().take(columns).any(|first| first == id));
+                if on_top && nav::input_mode() == hydra_bp_nav::input_mode::InputMode::Gamepad {
+                    nav::scroll::animate(
+                        SCROLL_ID,
+                        hydra_bp_nav::auto_scroll::ScrollOffsets { left: 0., top: 0. },
+                        window,
+                    );
+                }
+                self.focus_seen = focus;
+            }
+        }
         // the grid's navigation, from the last layout
         self.grid_overrides = geometry::grid_overrides(
             header::positions(&grid_ids),
@@ -752,7 +777,13 @@ impl CataloguePage {
                 cells.push(card::skeleton_card(mode, column_w, window));
             }
         }
-        for edge in &s.edges {
+        // the handheld layout: the first row shows with the page's top
+        let top_row = if crate::big_picture::handheld::enabled() {
+            columns
+        } else {
+            0
+        };
+        for (index, edge) in s.edges.iter().enumerate() {
             let item_id = card_focus_id(&edge.id);
             let open = {
                 let path = hydra_bp_data::helpers::game::game_details_path(
@@ -777,7 +808,7 @@ impl CataloguePage {
             let mut item = FocusItem::new(item_id.clone())
                 .label(edge.title.clone())
                 .primary(open)
-                .suppress_auto_scroll(suppressed);
+                .suppress_auto_scroll(suppressed || index < top_row);
             if let Some(o) = self.grid_overrides.get(&item_id) {
                 item = item.navigation_overrides(o.clone());
             }

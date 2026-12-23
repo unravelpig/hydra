@@ -16,7 +16,8 @@ pub mod local_storage;
 pub mod paths;
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use rusty_leveldb::{DB, LdbIterator, Options, StatusCode};
 use serde::{Serialize, de::DeserializeOwned};
@@ -179,7 +180,16 @@ fn repair(path: &Path) -> Result<()> {
 
 /// One LevelDB, shared by every worker. LevelDB itself is single-writer, so
 /// calls are serialized; each is a few microseconds.
+/// A value read again and again (the preferences, by every frame): kept
+/// until its key is written.
+struct Hot {
+    /// Goes up with every write of the key.
+    version: u64,
+    value: Option<Option<Arc<Value>>>,
+}
+
 pub struct Db {
+    hot: Mutex<HashMap<String, Hot>>,
     inner: Mutex<DB>,
     path: PathBuf,
 }
@@ -199,6 +209,7 @@ impl Db {
         remove_expired_backups(&path);
         compact_if_bloated(&mut db, &path);
         Ok(Db {
+            hot: Mutex::default(),
             inner: Mutex::new(db),
             path,
         })
@@ -221,7 +232,52 @@ impl Db {
         let mut db = self.inner.lock().map_err(|_| Error("poisoned".into()))?;
         db.put(key.as_bytes(), value)?;
         db.flush()?;
+        self.written(key);
         Ok(())
+    }
+
+    /// `key` was written, with the database still locked: what was kept of
+    /// it is old.
+    fn written(&self, key: &str) {
+        let mut hot = self.hot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(entry) = hot.get_mut(key) {
+            entry.version += 1;
+            entry.value = None;
+        }
+    }
+
+    /// A top-level key's value, kept in memory from its last read: no wait
+    /// for a write under way, no parsing. For the few keys every frame asks
+    /// for.
+    pub fn hot_value(&self, key: &str) -> Option<Arc<Value>> {
+        let version = {
+            let mut hot = self.hot.lock().unwrap_or_else(|e| e.into_inner());
+            match hot.get(key) {
+                Some(entry) => {
+                    if let Some(value) = &entry.value {
+                        return value.clone();
+                    }
+                    entry.version
+                }
+                None => {
+                    let empty = Hot {
+                        version: 0,
+                        value: None,
+                    };
+                    hot.insert(key.to_string(), empty);
+                    0
+                }
+            }
+        };
+        // (the two locks are never waited for at once from here)
+        let value = self.get::<Value>(key).map(Arc::new);
+        let mut hot = self.hot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(entry) = hot.get_mut(key)
+            && entry.version == version
+        {
+            entry.value = Some(value.clone());
+        }
+        value
     }
 
     /// A top-level key's value, read as JSON.
@@ -253,6 +309,7 @@ impl Db {
         let mut db = self.inner.lock().map_err(|_| Error("poisoned".into()))?;
         db.delete(key.as_bytes())?;
         db.flush()?;
+        self.written(key);
         Ok(())
     }
 
@@ -287,6 +344,7 @@ impl Db {
         update(&mut value);
         db.put(key.as_bytes(), &serde_json::to_vec(&value)?)?;
         db.flush()?;
+        self.written(&key);
         Ok(true)
     }
 
@@ -406,6 +464,21 @@ impl Batch {
 #[cfg(test)]
 mod tests {
     use super::Db;
+
+    #[test]
+    fn a_kept_value_follows_its_writes() {
+        let dir = std::env::temp_dir().join(format!("hydra-db-hot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = Db::open(&dir).unwrap();
+        assert_eq!(db.hot_value("p"), None);
+        db.put("p", &1).unwrap();
+        assert_eq!(db.hot_value("p").as_deref(), Some(&1.into()));
+        db.put("p", &2).unwrap();
+        assert_eq!(db.hot_value("p").as_deref(), Some(&2.into()));
+        db.delete("p").unwrap();
+        assert_eq!(db.hot_value("p"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use std::path::{Path, PathBuf};
 
     fn database(name: &str) -> PathBuf {

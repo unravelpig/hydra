@@ -78,6 +78,7 @@ impl BigPicture {
         let mut subs = vec![
             cx.observe_window_activation(window, |_, window, cx| {
                 nav::input::window_activation_changed(window);
+                nav::gamepad::window_active(window.is_window_active());
                 cx.notify();
             }),
             // the session (avatar, name, notification count) and the
@@ -252,6 +253,8 @@ impl Render for BigPicture {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         super::handheld::refresh();
         super::handheld::cover_screen(window);
+        nav::begin_drawing();
+        super::dev::perf_begin();
         nav::touch::tick(window);
         let navigation_revision = nav::revision();
         if window.focused(cx).is_none() {
@@ -263,8 +266,9 @@ impl Render for BigPicture {
         self.header_effects(window, cx);
         self.sidebar_search_effects(window, cx);
         // the navigation sounds play in gamepad mode, when enabled
-        let sounds = crate::app::preferences()
-            .get("bigPictureSoundsEnabled")
+        let sounds = crate::app::shared_preferences()
+            .as_deref()
+            .and_then(|preferences| preferences.get("bigPictureSoundsEnabled"))
             .and_then(|v| v.as_bool())
             .unwrap_or(true);
         nav::audio::set_enabled(sounds && nav::input_mode() == InputMode::Gamepad);
@@ -336,6 +340,7 @@ impl Render for BigPicture {
                                 let (dock, keyboard_spacer) =
                                     self.render_virtual_keyboard(window, cx);
                                 keyboard_dock = dock;
+                                let touch_room = self.touch_keyboard_room(window);
                                 // the page modals: over the page, under
                                 // the header and the sidebar
                                 if handheld_layout {
@@ -379,7 +384,15 @@ impl Render for BigPicture {
                                             .when(handheld, |d| {
                                                 d.pt(px(theme::HEADER_HEIGHT
                                                     + super::handheld::top_bar::TOP_INSET))
-                                                    .pb(px(super::handheld::hints::HEIGHT))
+                                                    // (a keyboard is over the hints: the page
+                                                    // ends where it begins)
+                                                    .pb(px(if keyboard_spacer.is_some()
+                                                        || touch_room.is_some()
+                                                    {
+                                                        0.
+                                                    } else {
+                                                        super::handheld::hints::HEIGHT
+                                                    }))
                                             })
                                             .children(page),
                                     )
@@ -387,7 +400,7 @@ impl Render for BigPicture {
                                     .children(under)
                                     // the dock's place in the avoiding mode
                                     .children(keyboard_spacer)
-                                    .children(self.touch_keyboard_room(window).map(|room| {
+                                    .children(touch_room.map(|room| {
                                         div().flex_none().w_full().h(px(room))
                                     }))
                                     // the header, over the page
@@ -445,17 +458,12 @@ impl Render for BigPicture {
                 nav::input::modifiers_changed(event, window, cx)
             })
             .on_mouse_move(|event, window, _| {
-                let held = event.pressed_button == Some(gpui::MouseButton::Left);
                 // (the focus does not follow a finger that moves the page)
-                if !nav::touch::moved(event.position, held, window) {
+                if !nav::touch::dragging() {
                     nav::input::pointer_activity(event.position, window)
                 }
             })
-            .capture_any_mouse_up(|_, window, _| nav::touch::up(window))
             .capture_any_mouse_down(|event, window, _| {
-                if event.button == gpui::MouseButton::Left {
-                    nav::touch::down(event.position);
-                }
                 nav::input::pointer_activity(event.position, window)
             })
             .on_scroll_wheel(|event, window, _| {
@@ -466,12 +474,19 @@ impl Render for BigPicture {
             .flex_col()
             .relative()
             .overflow_hidden()
-            .bg(crate::theme::hex(theme::WINDOW_BACKGROUND))
+            // (the handheld layout's theme shows behind a keyboard)
+            .bg(if super::handheld::enabled() {
+                theme::background()
+            } else {
+                crate::theme::hex(theme::WINDOW_BACKGROUND)
+            })
             .map(theme::root_font)
             // the default text: 14px, the body colour
             .text_size(px(14.))
             .line_height(theme::normal_line_height(14.))
             .text_color(crate::theme::hex(crate::theme::BODY))
+            // first: its listeners come before every element's
+            .child(nav::touch::listeners())
             .child(app)
             .children(std::mem::take(&mut self.portals))
             .children(toast)
@@ -481,6 +496,7 @@ impl Render for BigPicture {
             .children(cloud_gift_modal(window, cx))
             .children(diagnostics)
             .child(nav::elements::commit_probe(navigation_revision))
+            .children(super::dev::perf_end())
     }
 }
 

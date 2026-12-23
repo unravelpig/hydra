@@ -35,7 +35,7 @@ pub struct Pages {
     home: home::HomePage,
     settings: settings::SettingsPage,
     pub(in crate::big_picture) profile: profile::ProfilePage,
-    catalogue: catalogue::CataloguePage,
+    pub(in crate::big_picture) catalogue: catalogue::CataloguePage,
 }
 
 impl Pages {

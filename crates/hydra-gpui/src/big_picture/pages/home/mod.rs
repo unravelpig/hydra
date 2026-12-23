@@ -141,6 +141,61 @@ impl Section {
     }
 }
 
+/// The rows that are far from the view (the handheld layout): their cards
+/// are not drawn. Known from where the last frame put them, so a frame that
+/// changed anything asks for another.
+#[derive(Default)]
+struct RowsSeen {
+    away: Vec<&'static str>,
+    /// What the last frame went by: the rows (how many cards, where), the
+    /// page's scroll and the window's height.
+    by: Option<(Vec<(usize, Option<(i32, i32)>)>, i32, i32)>,
+}
+
+impl RowsSeen {
+    fn look(&mut self, rows: &[(&'static str, usize)], scroll: f32, window: &mut Window) {
+        self.away.clear();
+        if !crate::big_picture::handheld::enabled() {
+            return;
+        }
+        let height = f32::from(window.viewport_size().height);
+        let places: Vec<_> = rows
+            .iter()
+            .map(|(id, count)| {
+                let place = nav::region_bounds(id).map(|bounds| {
+                    (
+                        f32::from(bounds.top()).round() as i32,
+                        f32::from(bounds.bottom()).round() as i32,
+                    )
+                });
+                (*count, place)
+            })
+            .collect();
+        for ((id, _), (_, place)) in rows.iter().zip(&places) {
+            if let Some((top, bottom)) = place
+                && is_away(*top as f32, *bottom as f32, height)
+            {
+                self.away.push(id);
+            }
+        }
+        let by = Some((places, scroll.round() as i32, height as i32));
+        if self.by != by {
+            self.by = by;
+            window.request_animation_frame();
+        }
+    }
+
+    fn away(&self, id: &str) -> bool {
+        self.away.contains(&id)
+    }
+}
+
+/// Further than most of a screen from the view, above or under it.
+fn is_away(top: f32, bottom: f32, height: f32) -> bool {
+    let margin = height * 0.6;
+    top > height + margin || bottom < -margin
+}
+
 /// The open store game menu.
 #[derive(Clone)]
 struct CatalogMenu {
@@ -171,6 +226,10 @@ pub struct HomePage {
     /// Handhelds: the games played before it ("Continue Playing").
     recent: Vec<HomeGame>,
     recent_carousel: FocusCarouselState,
+    /// What `recent` and `last_played` were worked out from: the library, the
+    /// layout, the running game.
+    recent_of: Option<(std::rc::Rc<Vec<LibraryGame>>, bool, Option<String>)>,
+    rows_seen: RowsSeen,
     scroll: ScrollHandle,
     hero: super::library::hero::HeroState,
     hero_adding: bool,
@@ -307,6 +366,8 @@ impl HomePage {
             hard_platinums: Vec::new(),
             last_played: None,
             recent: Vec::new(),
+            recent_of: None,
+            rows_seen: RowsSeen::default(),
             recent_carousel: Default::default(),
             scroll: ScrollHandle::new(),
             hero: Default::default(),
@@ -735,25 +796,41 @@ impl HomePage {
         let library = crate::big_picture::library::games();
         // handhelds open on the player's own games: the last one played is
         // the hero, the rest follow in "Continue Playing"
-        let mut recent = if crate::big_picture::handheld::enabled() {
-            recent_games(&library)
-        } else {
-            Vec::new()
-        };
-        // a game that runs is what Home is about
-        if crate::big_picture::handheld::enabled()
-            && let Some(running) = crate::services::handheld_play::running()
-        {
-            recent.retain(|g| !(g.shop == running.shop() && g.object_id == running.object_id()));
-            if let Some(game) =
-                data::normalize(&serde_json::Value::Object((*running.0).clone()))
-            {
-                recent.insert(0, game);
+        // (worked out again only when the library, or what runs, changes)
+        let running = crate::big_picture::handheld::enabled()
+            .then(crate::services::handheld_play::running)
+            .flatten();
+        let running_id = running.as_ref().map(|game| game.id().to_string());
+        let same = self.recent_of.as_ref().is_some_and(|(of, on, id)| {
+            std::rc::Rc::ptr_eq(of, &library)
+                && *on == crate::big_picture::handheld::enabled()
+                && *id == running_id
+        });
+        if !same {
+            let mut recent = if crate::big_picture::handheld::enabled() {
+                recent_games(&library)
+            } else {
+                Vec::new()
+            };
+            // a game that runs is what Home is about
+            if let Some(running) = running {
+                recent
+                    .retain(|g| !(g.shop == running.shop() && g.object_id == running.object_id()));
+                if let Some(game) =
+                    data::normalize(&serde_json::Value::Object((*running.0).clone()))
+                {
+                    recent.insert(0, game);
+                }
             }
+            // the hero's game does not show again in the row
+            self.last_played = (!recent.is_empty()).then(|| recent.remove(0));
+            self.recent = recent;
+            self.recent_of = Some((
+                library.clone(),
+                crate::big_picture::handheld::enabled(),
+                running_id,
+            ));
         }
-        // the hero's game does not show again in the row
-        self.last_played = (!recent.is_empty()).then(|| recent.remove(0));
-        self.recent = recent;
 
         // the hero's effect: focusing one of its actions shows it whole
         let focus = nav::current_focus_id().or_else(|| self.last_focus.clone());
@@ -785,6 +862,17 @@ impl HomePage {
         }
 
         let sections = self.available_sections();
+        // which rows are near the view, from where they were last drawn
+        self.rows_seen.look(
+            &[
+                (RECENT_GAMES_CAROUSEL_REGION_ID, self.recent.len()),
+                (WEEKLY_GAMES_CAROUSEL_REGION_ID, self.weekly.len()),
+                (TRENDING_GAMES_CAROUSEL_REGION_ID, self.hot.len()),
+                (HARD_PLATINUMS_GRID_REGION_ID, self.hard_platinums.len()),
+            ],
+            f32::from(self.scroll.offset().y),
+            window,
+        );
         let region_target =
             |section: Section, entry: FocusDirection| -> Option<FocusOverrideTarget> {
                 let region = match section {
@@ -1101,6 +1189,7 @@ impl HomePage {
         };
         // handhelds: "Continue Playing" has the larger covers, and scrolls
         // the page to itself
+        let away = self.rows_seen.away(region_id);
         let own_row = section == Section::Recent && crate::big_picture::handheld::enabled();
         let carousel = FocusCarousel {
             title: Some(crate::big_picture::components::exact(title)),
@@ -1122,6 +1211,7 @@ impl HomePage {
         }
         .render_with(
             crate::big_picture::components::focus_carousel::CarouselOptions {
+                away,
                 page_scrolls: own_row,
                 ..Default::default()
             },
@@ -1144,6 +1234,7 @@ impl HomePage {
         // the challenge grid's navigation: rows of the measured items
         let ids: Vec<String> = self.hard_platinums.iter().map(challenge_item_id).collect();
         self.challenge_overrides = challenge_overrides(&ids, up_region);
+        let away = self.rows_seen.away(HARD_PLATINUMS_GRID_REGION_ID);
         // two equal columns; 3 columns at 2560x1440 and up
         let viewport = window.viewport_size();
         let columns = if f32::from(viewport.width) >= 2560. && f32::from(viewport.height) >= 1440. {
@@ -1202,14 +1293,22 @@ impl HomePage {
                                 _ => Cover::Loading,
                             },
                         };
-                    let card =
+                    // out of the view: an empty box of its last height
+                    let empty = nav::item_bounds(&item_id)
+                        .map(|bounds| f32::from(bounds.size.height))
+                        .filter(|height| away && *height > 1.);
+                    let card = if let Some(height) = empty {
+                        div().h(px(height)).into_any_element()
+                    } else {
                         ChallengeGameCard::new(format!("{item_id}-card"), game.title.clone())
                             .cover(cover)
                             .genres(game.genres.clone())
                             .download_sources(game.download_sources.clone())
                             .lit(nav::is_focus_visible(&item_id))
                             .focus_visible(nav::is_focus_visible(&item_id))
-                            .render(window);
+                            .render(window)
+                            .into_any_element()
+                    };
                     let mut item = FocusItem::new(item_id.clone())
                         .actions(actions)
                         .on_click(open);

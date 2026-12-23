@@ -23,7 +23,7 @@ use super::section::{header_return, settings_section, text};
 use crate::big_picture::components::button::{Button, Variant};
 use crate::big_picture::components::checkbox::Checkbox;
 use crate::big_picture::components::input::{Input, InputExtras, InputField, InputState};
-use crate::big_picture::components::{fx, icon};
+use crate::big_picture::components::{exact, fx, icon};
 use crate::big_picture::nav::{self, Handler, elements::Group};
 use crate::big_picture::theme;
 
@@ -296,7 +296,7 @@ fn render_provider(
     let region = format!("integrations-{}-region", provider.id);
     let content = Group::vertical(region.clone()).scope(|| {
         let checkbox = Checkbox::new(provider.checkbox_id, enabled)
-            .label(provider.checkbox_label)
+            .label(exact(provider.checkbox_label))
             .block(true)
             .navigation_overrides(FocusOverrides::new().with(FocusDirection::Up, up).with(
                 FocusDirection::Down,
@@ -343,7 +343,7 @@ fn render_provider(
                 input: Input {
                     state: input_state,
                     focus_id: provider.input_id,
-                    placeholder: "API Token".into(),
+                    placeholder: exact("API Token"),
                     icon_left: None,
                     navigation_overrides: Some(
                         FocusOverrides::new()
@@ -354,7 +354,7 @@ fn render_provider(
                     collapsed: false,
                 },
                 extras: InputExtras {
-                    label: Some("API Token".into()),
+                    label: Some(exact("API Token")),
                     disabled: input_disabled,
                     icon_right: Some(toggle),
                     masked: (!visible).then(|| token.chars().count()),
@@ -364,7 +364,7 @@ fn render_provider(
             }
             .render(window)
         });
-        let save = Button::new(provider.save_id, "Save")
+        let save = Button::new(provider.save_id, exact("Save"))
             .variant(Variant::Secondary)
             .icon("floppy-disk", 18.)
             .loading(loading)
@@ -412,7 +412,7 @@ fn render_provider(
                 div()
                     .flex()
                     .text_color(theme::white(0.72))
-                    .child("You can find your API Token\u{a0}")
+                    .child(format!("{}\u{a0}", exact("You can find your API Token")))
                     .child(
                         div()
                             .id(SharedString::from(format!("{}-token-link", provider.id)))
@@ -421,7 +421,7 @@ fn render_provider(
                                 d.cursor_pointer()
                                     .on_click(move |_, _, cx| cx.open_url(url))
                             })
-                            .child("here"),
+                            .child(exact("here")),
                     )
                     .child(".")
             }

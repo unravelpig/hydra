@@ -157,6 +157,17 @@ fn measure(games: &[LibraryGame]) -> Vec<Entry> {
     entries
 }
 
+/// What deleting `game`'s finished download takes away: the download that
+/// installed it, or the game itself when it runs from there. On a worker.
+pub fn of_download(game: &LibraryGame) -> Option<Entry> {
+    let mut entries = measure(std::slice::from_ref(game));
+    let at = entries
+        .iter()
+        .position(|entry| entry.download)
+        .or_else(|| entries.iter().position(|entry| entry.removal != Removal::None))?;
+    Some(entries.swap_remove(at))
+}
+
 /// Games made up from the library, to look at the page (`HYDRA_SYSTEM_DEMO`).
 fn demo(games: &[LibraryGame]) -> Option<Vec<Entry>> {
     std::env::var("HYDRA_SYSTEM_DEMO").ok().filter(|v| v == "1")?;

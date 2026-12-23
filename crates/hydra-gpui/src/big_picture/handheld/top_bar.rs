@@ -189,7 +189,7 @@ impl BigPicture {
             nav::input::listen(
                 "handheld-search",
                 Listen::Button(PadButton::Y),
-                Handler::new(move |window, cx| {
+                Handler::new(move |_, cx| {
                     let free = nav::current_focus_id()
                         .as_deref()
                         .map(nav::item_actions_meta)
@@ -198,11 +198,7 @@ impl BigPicture {
                         && nav::active_layer_id().as_deref()
                             == Some(ids::BIG_PICTURE_APP_LAYER_ID)
                     {
-                        nav::request_focus_when_available(
-                            crate::big_picture::layout::header::HEADER_SEARCH_INPUT_ID,
-                            window,
-                        );
-                        let _ = search.update(cx, |root, cx| root.store_search_open(window, cx));
+                        let _ = search.update(cx, |root, cx| root.store_search_open(cx));
                     }
                 }),
             );

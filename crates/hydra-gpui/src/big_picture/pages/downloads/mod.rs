@@ -64,6 +64,9 @@ fn hero_primary_focus_id() -> String {
     HERO_PAUSE_RESUME_ID.into()
 }
 
+/// The handheld layout's "Clear".
+const CLEAR_ID: &str = "downloads-clear-installed";
+
 const HERO_ACTIONS_REGION_ID: &str = "downloads-hero-actions";
 const HERO_PAUSE_RESUME_ID: &str = "downloads-hero-pause-resume-button";
 const HERO_CANCEL_ID: &str = "downloads-hero-cancel-button";
@@ -304,6 +307,8 @@ pub struct DownloadsPage {
     /// The real areas (active, queued, ...) and the rendered ones.
     actual: DownloadsPageGames,
     shown: DownloadsPageGames,
+    /// Every finished download, the ones off the list too.
+    finished: Vec<LibraryGame>,
     drop_rects: Rc<RefCell<moves::DropRects>>,
     scroll_tween: Option<moves::ScrollTween>,
     /// The pending pause warning.
@@ -343,6 +348,7 @@ impl DownloadsPage {
             pending_focus: None,
             actual: DownloadsPageGames::default(),
             shown: DownloadsPageGames::default(),
+            finished: Vec::new(),
             drop_rects: Rc::default(),
             scroll_tween: None,
             pause_warning: None,
@@ -448,12 +454,18 @@ impl DownloadsPage {
         art::begin_frame();
         crate::big_picture::init_downloads_store();
         self.refresh_layout();
-        let actual = match &self.layout {
+        let mut actual = match &self.layout {
             Some(layout) => crate::big_picture::library::with_store(|store| {
                 downloads_page_games(store.download_library(), layout)
             }),
             None => DownloadsPageGames::default(),
         };
+        // the handheld layout: without the ones the player took off the list
+        if crate::big_picture::handheld::enabled() {
+            use crate::big_picture::handheld::cleared;
+            self.finished = actual.completed.clone();
+            actual.completed.retain(|game| !cleared::is(game));
+        }
         let has_downloads = actual.has_downloads();
         // the drop's click came with the release: the next frame opens cards
         // again
@@ -1413,6 +1425,14 @@ impl DownloadsPage {
                         .child(games.len().to_string()),
                 )
             });
+        // the handheld layout: off the list with the ones already installed
+        let header = match (variant == Variant2::Completed)
+            .then(|| self.clear_button(window))
+            .flatten()
+        {
+            Some(button) => header.h(px(44.)).justify_between().child(button),
+            None => header,
+        };
         let region = format!(
             "downloads-section-{}",
             title.to_lowercase().replace(' ', "-")
@@ -1520,6 +1540,44 @@ impl DownloadsPage {
             .into_any_element()
     }
 
+    /// The finished downloads "Clear" takes off the list: the ones that are
+    /// installed. Those still to install stay.
+    fn clearable(&self) -> Vec<LibraryGame> {
+        use crate::big_picture::handheld::{self, cleared};
+        if !handheld::enabled() || self.move_mode.is_some() {
+            return Vec::new();
+        }
+        self.shown
+            .completed
+            .iter()
+            .filter(|game| cleared::done_with(game))
+            .cloned()
+            .collect()
+    }
+
+    /// "Clear the installed ones · 3".
+    fn clear_button(&self, window: &mut Window) -> Option<AnyElement> {
+        let games = self.clearable();
+        if games.is_empty() {
+            return None;
+        }
+        let label = format!(
+            "{} \u{b7} {}",
+            crate::app::tr_or("big_picture.downloads_clear", "Clear the installed ones"),
+            games.len()
+        );
+        let mut button = Button::new(CLEAR_ID, label)
+            .variant(Variant::Secondary)
+            .icon("check-circle", 20.)
+            .on_click(menu::page_handler(&self.this, move |page, _, cx| {
+                page.take_off_list(&games, cx)
+            }));
+        if let Some(overrides) = self.nav_overrides(CLEAR_ID) {
+            button = button.navigation_overrides(overrides);
+        }
+        Some(button.render(window))
+    }
+
     /// A download card.
     fn render_card(
         &mut self,
@@ -1615,7 +1673,12 @@ impl DownloadsPage {
             crate::app::tr_or(&format!("big_picture.{key}"), default).to_string()
         };
         let secondary = if !waiting {
-            secondary
+            if crate::big_picture::handheld::enabled() && variant == Variant2::Completed {
+                // (all of it is there)
+                size_label.clone()
+            } else {
+                secondary
+            }
         } else if variant == Variant2::Paused {
             format!("{size_label}  ·  {}", words("downloads_paused", "Paused"))
         } else {
@@ -1880,6 +1943,8 @@ impl DownloadsPage {
                 action.run.clone(),
                 locked || action.disabled,
                 nav::pointer_events() && !ghost,
+                // a handheld: the button's hint on the card X acts on
+                focus_visible || !crate::big_picture::handheld::enabled(),
             )
         });
         // a button's click doesn't reach the card
@@ -2048,7 +2113,9 @@ impl DownloadsPage {
             return main.into_any_element();
         }
         // a drag source: a press may become a drag
-        if let Some(area) = area.filter(|_| !locked) {
+        // (not with a finger, which moves the page: X, or the menu)
+        let area_drag = area.filter(|_| !locked && !crate::big_picture::handheld::enabled());
+        if let Some(area) = area_drag {
             main = main.on_mouse_down(
                 gpui::MouseButton::Left,
                 moves::card_press(&self.this, game.id().to_string(), area),
@@ -2207,6 +2274,7 @@ fn labeled_button(
     run: Handler,
     disabled: bool,
     pointer: bool,
+    hint: bool,
 ) -> AnyElement {
     let pointer = pointer && !disabled;
     let color = theme::text();
@@ -2220,7 +2288,11 @@ fn labeled_button(
         .gap(px(32.))
         .h(px(40.))
         .px(px(16.))
-        .rounded(px(4.))
+        .rounded(px(if crate::big_picture::handheld::enabled() {
+            12.
+        } else {
+            4.
+        }))
         .border_1()
         .border_color(theme::secondary_border())
         .bg(theme::secondary())
@@ -2252,7 +2324,9 @@ fn labeled_button(
                 .text_size(px(14.))
                 .line_height(px(16.59))
                 .child(label)
-                .when(!disabled, |d| d.child(controller_button_glyph())),
+                .when(!disabled && hint, |d| {
+                    d.child(controller_button_glyph())
+                }),
         )
         .when(disabled, |d| d.opacity(0.5))
         .when(pointer, |d| {

@@ -1028,6 +1028,13 @@
     "ago_year": "πριν από έναν χρόνο",
     "ago_years": "πριν από {{n}} χρόνια",
     "space_waiting": "Έχει ληφθεί, δεν έχει εγκατασταθεί",
-    "space_running": "Κλείστε πρώτα το παιχνίδι"
+    "space_running": "Κλείστε πρώτα το παιχνίδι",
+    "downloads_clear": "Αφαίρεση των εγκατεστημένων",
+    "downloads_take_off": "Αφαίρεση από τη λίστα",
+    "downloads_delete_files": "Διαγραφή των αρχείων…",
+    "downloads_start_now": "Λήψη τώρα",
+    "downloads_cleared_one": "Εκτός λίστας",
+    "downloads_cleared": "{{n}} εκτός λίστας",
+    "downloads_cleared_note": "Δεν διαγράφηκε τίποτα: τα παιχνίδια έμειναν όπως ήταν"
   }
 }

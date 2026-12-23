@@ -345,8 +345,9 @@ fn next_boundary(text: &str, index: usize) -> usize {
 
 impl BigPicture {
     fn keyboard_enabled() -> bool {
-        crate::app::preferences()
-            .get("bigPictureVirtualKeyboardEnabled")
+        crate::app::shared_preferences()
+            .as_deref()
+            .and_then(|preferences| preferences.get("bigPictureVirtualKeyboardEnabled"))
             .and_then(|v| v.as_bool())
             .unwrap_or(true)
     }
@@ -577,6 +578,11 @@ impl BigPicture {
         if target.focus == self.header.search.focus {
             // the header search's submit
             self.submit_search(window, cx);
+            // the handheld layout goes on to the results
+            if crate::big_picture::handheld::enabled() {
+                self.keyboard_close(false, true, window, cx);
+                return;
+            }
         } else if let Some(submit) = target.info.submit.clone() {
             // another owner's form: its handler updates its own view
             window.defer(cx, move |window, cx| (submit.0)(window, cx));
@@ -1231,7 +1237,8 @@ impl BigPicture {
             KeyKind::Character(_) if layer == KeyLayer::Alphabetic && shift => {
                 key.label.to_uppercase().into()
             }
-            _ => key.label.clone().into(),
+            KeyKind::Character(_) => key.label.clone().into(),
+            _ => crate::big_picture::components::exact(&key.label),
         };
         let shortcut = vk::shortcut_label(&key.kind, layer);
         let active = key.kind == KeyKind::Shift && shift;

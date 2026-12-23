@@ -157,7 +157,7 @@ impl DownloadsPage {
     /// The page's navigation: up / down walk the cards across the sections;
     /// down from the last one is blocked.
     pub(super) fn nav_overrides(&self, focus_id: &str) -> Option<FocusOverrides> {
-        let sections: [Vec<String>; 4] = [
+        let sections: [Vec<String>; 5] = [
             self.shown
                 .active
                 .iter()
@@ -172,6 +172,10 @@ impl DownloadsPage {
                 .paused
                 .iter()
                 .map(|g| main_focus_id(g.id()))
+                .collect(),
+            (!self.clearable().is_empty())
+                .then(|| super::CLEAR_ID.to_string())
+                .into_iter()
                 .collect(),
             self.shown
                 .completed

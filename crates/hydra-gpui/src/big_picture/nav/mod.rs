@@ -167,6 +167,10 @@ pub(super) struct ScrollEntry {
     pub handle: gpui::ScrollHandle,
     /// The container this one sits in.
     pub parent: Option<String>,
+    /// The layer it was declared in, and the drawing (`NavState::drawn`) it
+    /// was last seen in.
+    pub layer: Option<String>,
+    pub drawn: u64,
 }
 
 pub(super) struct NavState {
@@ -187,6 +191,8 @@ pub(super) struct NavState {
     pub node_rects: HashMap<String, Bounds<Pixels>>,
     pub region_rects: HashMap<String, Bounds<Pixels>>,
     pub scrolls: HashMap<String, ScrollEntry>,
+    /// Counts the window's drawings.
+    pub drawn: u64,
     /// The container each scroll container was declared in.
     pub scroll_parents: HashMap<String, Option<String>>,
     pub viewport: gpui::Size<Pixels>,
@@ -219,6 +225,7 @@ impl NavState {
             node_rects: HashMap::new(),
             region_rects: HashMap::new(),
             scrolls: HashMap::new(),
+            drawn: 0,
             scroll_parents: HashMap::new(),
             viewport: gpui::Size::default(),
             scroll_seen: None,
@@ -258,6 +265,11 @@ pub(super) fn with<R>(f: impl FnOnce(&mut NavState) -> R) -> R {
 pub fn reset() {
     NAV.with(|nav| *nav.borrow_mut() = NavState::new());
     scroll::reset();
+}
+
+/// A drawing of the window begins.
+pub fn begin_drawing() {
+    with(|nav| nav.drawn += 1);
 }
 
 pub(super) fn revision() -> u64 {
@@ -859,6 +871,11 @@ pub fn item_actions_meta(id: &str) -> FocusItemActionsMeta {
 /// Where a focus item was laid out last frame.
 pub fn item_bounds(id: &str) -> Option<Bounds<Pixels>> {
     with(|nav| nav.node_rects.get(id).copied())
+}
+
+/// Where a region was laid out last frame.
+pub fn region_bounds(id: &str) -> Option<Bounds<Pixels>> {
+    with(|nav| nav.region_rects.get(id).copied())
 }
 
 /// Where a scroll container was laid out last frame.

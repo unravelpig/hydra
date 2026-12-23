@@ -1230,3 +1230,111 @@ pub fn run_main_script(cx: &mut App) {
     })
     .detach();
 }
+
+/// `HYDRA_BP_PERF=1`: what the window costs, a line a second: the frames
+/// drawn, what each took to build and to lay out and paint (without the
+/// GPU), and the process's CPU.
+struct Perf {
+    since: std::time::Instant,
+    frame: std::time::Instant,
+    built: std::time::Instant,
+    build: Vec<f32>,
+    draw: Vec<f32>,
+    cpu: f64,
+}
+
+thread_local! {
+    static PERF: std::cell::RefCell<Option<Perf>> = const { std::cell::RefCell::new(None) };
+}
+
+fn perf_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("HYDRA_BP_PERF").is_some())
+}
+
+/// The process's CPU time in seconds (Linux).
+fn cpu_seconds() -> f64 {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    let ticks: f64 = stat
+        .rsplit(')')
+        .next()
+        .unwrap_or_default()
+        .split_whitespace()
+        .skip(11)
+        .take(2)
+        .filter_map(|v| v.parse::<f64>().ok())
+        .sum();
+    ticks / 100.
+}
+
+pub fn perf_begin() {
+    if !perf_on() {
+        return;
+    }
+    let now = std::time::Instant::now();
+    PERF.with(|perf| {
+        let mut slot = perf.borrow_mut();
+        let perf = slot.get_or_insert_with(|| Perf {
+            since: now,
+            frame: now,
+            built: now,
+            build: Vec::new(),
+            draw: Vec::new(),
+            cpu: cpu_seconds(),
+        });
+        let seconds = now.duration_since(perf.since).as_secs_f64();
+        if seconds >= 1. {
+            let line = |values: &mut Vec<f32>| {
+                values.sort_by(f32::total_cmp);
+                let mean = values.iter().sum::<f32>() / values.len().max(1) as f32;
+                let high = values.get(values.len() * 95 / 100).copied().unwrap_or(0.);
+                let out = format!("{mean:.2}/{high:.2}");
+                values.clear();
+                out
+            };
+            let frames = perf.draw.len() as f64 / seconds;
+            let cpu = cpu_seconds();
+            eprintln!(
+                "bp perf t={:.0} fps={frames:.1} build={} draw={} cpu={:.0}%",
+                trace_ms(now),
+                line(&mut perf.build),
+                line(&mut perf.draw),
+                (cpu - perf.cpu) / seconds * 100.,
+            );
+            perf.cpu = cpu;
+            perf.since = now;
+        }
+        perf.frame = now;
+    });
+}
+
+/// The last thing of a frame (`None` when nothing is measured).
+pub fn perf_end() -> Option<gpui::AnyElement> {
+    use gpui::{IntoElement, Styled};
+    if !perf_on() {
+        return None;
+    }
+    PERF.with(|perf| {
+        if let Some(perf) = perf.borrow_mut().as_mut() {
+            perf.built = std::time::Instant::now();
+            perf.build
+                .push(perf.built.duration_since(perf.frame).as_secs_f32() * 1000.);
+        }
+    });
+    Some(
+        gpui::canvas(
+            |_, _, _| (),
+            |_, _, _, _| {
+                PERF.with(|perf| {
+                    if let Some(perf) = perf.borrow_mut().as_mut() {
+                        perf.draw
+                            .push(perf.built.elapsed().as_secs_f32() * 1000.);
+                    }
+                })
+            },
+        )
+        .absolute()
+        .size_0()
+        .into_any_element(),
+    )
+}

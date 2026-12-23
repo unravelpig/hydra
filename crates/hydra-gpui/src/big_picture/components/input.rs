@@ -96,6 +96,7 @@ pub fn field(key: &gpui::WeakFocusHandle) -> Option<Field> {
 }
 
 /// The text field itself: its text and its focus.
+#[derive(Clone)]
 pub struct InputState {
     pub text: Entity<EditableTextState>,
     pub focus: FocusHandle,
@@ -142,6 +143,25 @@ impl InputState {
     pub fn set_value(&self, value: &str, cx: &mut App) {
         self.text.update(cx, |text, cx| text.emplace(value, cx));
     }
+}
+
+/// Over a field without the focus, in the handheld layout: a tap opens it, a
+/// drag that begins on it moves the page (the text would take the press).
+pub fn tap_cover(id: &str, open: Handler) -> AnyElement {
+    div()
+        .id(SharedString::from(format!("{id}-tap")))
+        .absolute()
+        .inset_0()
+        .block_mouse_except_scroll()
+        // (the text goes by where the press is, not by what covers it)
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, window, cx| {
+            if !nav::touch::dragged() {
+                (open.0)(window, cx);
+                window.refresh();
+            }
+        })
+        .into_any_element()
 }
 
 pub struct Input<'a> {
@@ -249,6 +269,15 @@ impl Input<'_> {
             super::virtual_keyboard::request_open(focus.downgrade(), window);
         });
         let tapped = open.clone();
+        let touch = !disabled && crate::big_picture::handheld::enabled();
+        let cover = if touch && !field_focused {
+            Some(tap_cover(self.focus_id, open.clone()))
+        } else if disabled && crate::big_picture::handheld::enabled() {
+            // a disabled field takes no press (the text alone would)
+            Some(tap_cover(self.focus_id, Handler::new(|_, _| {})))
+        } else {
+            None
+        };
         let mut item = FocusItem::new(self.focus_id)
             .primary(open.clone())
             .on_click(open);
@@ -264,7 +293,7 @@ impl Input<'_> {
             // a handheld: every tap brings the keyboard, also on the field
             // that kept the focus when it was closed (the text keeps the
             // press for itself: seen in the capture phase)
-            .when(!disabled && crate::big_picture::handheld::enabled(), |d| {
+            .when(touch && field_focused, |d| {
                 d.capture_any_mouse_down(move |_, window, cx| (tapped.0)(window, cx))
             })
             .relative()
@@ -301,7 +330,12 @@ impl Input<'_> {
                         // the input's text is drawn grayscale
                         .grayscale_text()
                         .state(self.state.text.downgrade())
-                        .placeholder(self.placeholder.clone())
+                        // (a saved token's bullets stand for the text)
+                        .placeholder(if masked_len.is_some_and(|n| n > 0) {
+                            SharedString::default()
+                        } else {
+                            self.placeholder.clone()
+                        })
                         .placeholder_color(theme::text_secondary())
                         .selection_color(hsla(rgba8(0x3e, 0x62, 0xc0, 1.0)))
                         .caret_color(hsla(theme::text()))
@@ -318,6 +352,7 @@ impl Input<'_> {
                         .whitespace_nowrap(),
                 )
             })
+            .children(cover)
             // a password: the bullets over the (transparent) text
             .children(masked_len.filter(|n| *n > 0).map(|n| {
                 div()

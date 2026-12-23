@@ -7,6 +7,7 @@
 //! `"auto"` (the default), which is on for a device that runs on a battery.
 //! `HYDRA_BP_HANDHELD=1` or `=0` overrides it, to look at either layout.
 
+pub mod cleared;
 pub mod dialogs;
 pub mod hints;
 pub mod status_bar;
@@ -51,8 +52,9 @@ impl Mode {
 
 /// The stored preference.
 pub fn mode() -> Mode {
-    crate::app::preferences()
-        .get(PREFERENCE_KEY)
+    crate::app::shared_preferences()
+        .as_deref()
+        .and_then(|preferences| preferences.get(PREFERENCE_KEY))
         .and_then(Value::as_str)
         .map(Mode::parse)
         .unwrap_or(Mode::Auto)

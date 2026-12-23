@@ -274,7 +274,7 @@ fn render_controls(
     cx: &mut App,
 ) -> AnyElement {
     if crate::big_picture::handheld::enabled() {
-        return render_handheld(state, props);
+        return render_handheld(state, props, window);
     }
     let values = props.values;
     let filters = active_filters(values, props.meta);
@@ -663,7 +663,7 @@ fn filters_button(
 
 const SORT_CHIP_PREFIX: &str = "catalogue-sort-chip:";
 /// Handhelds: the store's search field and its clear button.
-const SEARCH_ID: &str = "catalogue-handheld-search";
+pub const SEARCH_ID: &str = "catalogue-handheld-search";
 const SEARCH_CLEAR_ID: &str = "catalogue-handheld-search-clear";
 
 /// The handheld header's orders: an index of [`SORT_OPTIONS`], its
@@ -675,9 +675,101 @@ const HANDHELD_SORTS: [(usize, &str, &str); 4] = [
     (3, "store_a_z", "A–Z"),
 ];
 
+thread_local! {
+    static FIRST_RESULT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The first card of the results, while there is one.
+pub fn first_result() -> Option<String> {
+    FIRST_RESULT.with(|first| first.borrow().clone())
+}
+
+/// The store's search: a field to type in, the only one of the handheld
+/// layout (every search button comes to it).
+fn search_field(
+    clear: bool,
+    overrides: Option<FocusOverrides>,
+    suppress_auto_scroll: bool,
+    window: &Window,
+) -> Option<AnyElement> {
+    use crate::big_picture::components::{input, virtual_keyboard};
+    let field = crate::big_picture::layout::header::store_field()?;
+    field.info_mut().focus_item = Some(SEARCH_ID.to_string());
+    let typing = field.focus.is_focused(window);
+    let visible = nav::is_focus_visible(SEARCH_ID);
+    let open = Handler::new(|_, cx| {
+        if let Some(root) = crate::big_picture::root() {
+            root.update(cx, |root, cx| root.store_search_open(cx));
+        }
+    });
+    let mut item = FocusItem::new(SEARCH_ID)
+        .label("Search")
+        .primary(open.clone())
+        .suppress_auto_scroll(suppress_auto_scroll);
+    if let Some(overrides) = overrides {
+        item = item.navigation_overrides(overrides);
+    }
+    let focus = field.focus.clone();
+    let el = div()
+        .id(SEARCH_ID)
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(theme::spacing(3.)))
+        .w(px(300.))
+        .h(px(48.))
+        .pl(px(20.))
+        .pr(px(if clear { 50. } else { 20. }))
+        .rounded(px(24.))
+        .border_1()
+        .border_color(if typing { white(0.6) } else { white(0.14) })
+        .bg(if typing { white(0.14) } else { white(0.07) })
+        // a tap on the field that kept the focus brings the keyboard back
+        .when(typing, |d| {
+            d.capture_any_mouse_down(move |_, window, _| {
+                virtual_keyboard::request_open(focus.downgrade(), window)
+            })
+        })
+        .on_key_down(|event, window, cx| {
+            let key = event.keystroke.key.as_str();
+            if key != "enter" && key != "escape" {
+                return;
+            }
+            if let Some(root) = crate::big_picture::root() {
+                let _ = root.update(cx, |root, cx| root.submit_search(window, cx));
+            }
+            cx.stop_propagation();
+        })
+        .child(icon("magnifying-glass", 20., white(0.72)))
+        .child(
+            gpui_elements::editable_text::text_input("catalogue-handheld-search-text")
+                .grayscale_text()
+                .state(field.text.downgrade())
+                .placeholder(crate::app::tr_or(
+                    "big_picture.store_search",
+                    "Search the store",
+                ))
+                .placeholder_color(white(0.72))
+                .selection_color(crate::theme::hsla(rgba8(0x3e, 0x62, 0xc0, 1.)))
+                .caret_color(crate::theme::hsla(white(1.)))
+                .caret_w(px(2.))
+                .flex_1()
+                .min_w_0()
+                .text_size(px(17.))
+                .line_height(px(22.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(white(1.))
+                .whitespace_nowrap(),
+        )
+        .children((!typing).then(|| input::tap_cover(SEARCH_ID, open)))
+        .when(visible, |d| d.child(outline(3., 3., 24., white(1.))));
+    Some(item.wrap(el).into_any_element())
+}
+
 /// The handheld header: the page's title over one row of pills (the
 /// orders, Classics, Filters).
-fn render_handheld(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
+fn render_handheld(state: &mut HeaderState, props: HeaderProps, window: &Window) -> AnyElement {
     use hydra_bp_nav::{FocusDirection, FocusOverrideTarget};
     let text = |key: &str, default: &str| -> SharedString {
         crate::app::tr_or(&format!("big_picture.{key}"), default)
@@ -699,6 +791,7 @@ fn render_handheld(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
     // one row: left and right along it, down to the cover under the pill
     let header_positions = positions(&ids);
     let grid_positions = positions(props.grid_ids);
+    FIRST_RESULT.with(|first| *first.borrow_mut() = props.grid_ids.first().cloned());
     let mut map = HashMap::new();
     for (index, id) in ids.iter().enumerate() {
         let mut overrides = FocusOverrides::new()
@@ -778,38 +871,55 @@ fn render_handheld(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
     };
 
     let mut pills: Vec<AnyElement> = Vec::new();
-    // the search: what was looked for, or the invitation to
+    // the search: the results follow what is typed
     {
-        let searching = !values.title.is_empty();
-        let label: SharedString = if searching {
-            format!("\u{201c}{}\u{201d}", values.title).into()
-        } else {
-            text("store_search", "Search the store")
-        };
-        pills.push(pill(
-            SEARCH_ID,
-            label,
-            searching,
-            Some("magnifying-glass"),
-            Handler::new(|window, cx| {
+        let field = search_field(
+            !values.title.is_empty(),
+            state.overrides.get(SEARCH_ID).cloned(),
+            suppress,
+            window,
+        );
+        // its cross, at its end
+        let clear = (!values.title.is_empty()).then(|| {
+            let handler = Handler::new(|_, cx| {
                 if let Some(root) = crate::big_picture::root() {
-                    root.update(cx, |root, cx| root.store_search_open(window, cx));
+                    root.update(cx, |root, cx| root.store_search_clear(cx));
                 }
-            }),
-        ));
-        if searching {
-            pills.push(pill(
-                SEARCH_CLEAR_ID,
-                text("store_search_clear", "Clear"),
-                false,
-                Some("x-bold"),
-                Handler::new(|_, cx| {
-                    if let Some(root) = crate::big_picture::root() {
-                        root.update(cx, |root, cx| root.store_search_clear(cx));
-                    }
-                }),
-            ));
-        }
+            });
+            let mut item = FocusItem::new(SEARCH_CLEAR_ID)
+                .label(text("store_search_clear", "Clear").to_string())
+                .primary(handler.clone())
+                .on_click(handler)
+                .suppress_auto_scroll(suppress);
+            if let Some(o) = state.overrides.get(SEARCH_CLEAR_ID).cloned() {
+                item = item.navigation_overrides(o);
+            }
+            let visible = nav::is_focus_visible(SEARCH_CLEAR_ID);
+            div().absolute().right(px(4.)).top(px(4.)).child(
+                item.wrap(
+                    div()
+                        .id(SEARCH_CLEAR_ID)
+                        .relative()
+                        .occlude()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(40.))
+                        .rounded_full()
+                        .bg(white(0.12))
+                        .child(icon("x-bold", 16., white(0.9)))
+                        .when(visible, |d| d.child(outline(2., 2., 20., white(1.)))),
+                ),
+            )
+        });
+        pills.push(
+            div()
+                .relative()
+                .flex_none()
+                .children(field)
+                .children(clear)
+                .into_any_element(),
+        );
     }
     for (index, key, default) in HANDHELD_SORTS {
         let on_event = props.on_event.clone();
@@ -861,11 +971,7 @@ fn render_handheld(state: &mut HeaderState, props: HeaderProps) -> AnyElement {
         ));
     }
 
-    let title: SharedString = if values.title.is_empty() {
-        text("handheld_tab_catalogue", "Store")
-    } else {
-        format!("\u{201c}{}\u{201d}", values.title).into()
-    };
+    let title = text("handheld_tab_catalogue", "Store");
     div()
         .relative()
         .flex()

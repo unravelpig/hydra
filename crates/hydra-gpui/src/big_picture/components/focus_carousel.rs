@@ -129,6 +129,9 @@ pub struct CarouselOptions {
     /// draw an empty box of it instead of their card (a long row, such as a
     /// whole library, builds and loads only what is near the view).
     pub virtual_card_height: Option<f32>,
+    /// None of the row is near the view: its slides are empty boxes of the
+    /// height their card had (once it was drawn).
+    pub away: bool,
     /// The focus item's exact size when it is fractional
     /// (`FocusItem::exact_size`; the profile's 350x603.39 cards, whose slide
     /// has a 1px line box under the item).
@@ -706,6 +709,8 @@ pub struct FocusCarouselState {
     /// Left stays blocked on the first card while left is held.
     left_locked: bool,
     fade: FadePresence,
+    /// How tall a card was when last drawn, and how wide.
+    card_height: Option<(f32, f32)>,
     /// Card hover / lit fades are the cards' own transitions.
     _private: (),
 }
@@ -872,6 +877,25 @@ impl FocusCarousel {
         let scale = window.scale_factor();
         let variant = self.variant;
         let card_w = self.card_width;
+        // the handheld layout: a card out of the view is an empty box of its
+        // height, known once one was drawn
+        let handheld = crate::big_picture::handheld::enabled();
+        if handheld
+            // (the tallest: a title may take a line more)
+            && let Some(height) = ids
+                .iter()
+                .filter_map(|id| nav::item_bounds(id))
+                .map(|bounds| f32::from(bounds.size.height))
+                .max_by(f32::total_cmp)
+            && height > 1.
+        {
+            state.card_height = Some((card_w, height));
+        }
+        let card_height = state
+            .card_height
+            .filter(|(w, _)| handheld && *w == card_w && options.card.is_none())
+            .map(|(_, height)| height);
+        let away = options.away;
         let left_locked = state.left_locked;
         let region_id = self.region_id.clone();
         let items = self.items;
@@ -915,7 +939,28 @@ impl FocusCarousel {
                     let left = offset + index as f32 * step;
                     let near = left + slide > -step && left < view + step;
                     let suppress = suppress_click.clone();
-                    if let Some(height) = options.virtual_card_height.filter(|_| !near) {
+                    let empty = options
+                        .virtual_card_height
+                        .or(card_height)
+                        .filter(|_| !near || away);
+                    if let Some(height) = empty {
+                        // (its picture stays loaded)
+                        if card_height.is_some() {
+                            let (w, h) = match variant {
+                                CardVariant::Vertical => VerticalStoreGameCard::cover_size(card_w),
+                                CardVariant::Horizontal => {
+                                    HorizontalStoreGameCard::cover_size(card_w, true)
+                                }
+                            };
+                            let inset = if variant == CardVariant::Vertical { 1. } else { 0. };
+                            picture(
+                                item.image_url.as_deref(),
+                                w,
+                                h,
+                                cover_origin(&item.item_id, inset),
+                                window,
+                            );
+                        }
                         let placeholder: Rc<dyn Fn(usize, bool, bool, &mut Window) -> AnyElement> =
                             Rc::new(move |_, _, _, _| {
                                 div().w(px(card_w)).h(px(height)).into_any_element()
@@ -1092,6 +1137,7 @@ impl FocusCarousel {
                             .grayscale_text()
                             // a press on the viewport starts a drag
                             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                                nav::touch::on_row();
                                 let (x, y) =
                                     (f32::from(event.position.x), f32::from(event.position.y));
                                 if let Some(root) = crate::big_picture::root() {

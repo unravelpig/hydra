@@ -1078,7 +1078,8 @@ impl LibraryPage {
         };
         let card: AnyElement = if geom.horizontal {
             let track = 200.;
-            let shine_el = completed.then(|| {
+            // (a handheld: the full bar is enough, the shine never ends)
+            let shine_el = (completed && !crate::big_picture::handheld::enabled()).then(|| {
                 // the completed shine: 1.7s cubic-bezier(0.4, 0, 0.2, 1), looping
                 window.request_animation_frame();
                 // the timing function runs per keyframe interval: the opacity

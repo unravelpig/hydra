@@ -1241,6 +1241,13 @@
     "ago_year": "год назад",
     "ago_years": "{{n}} г. назад",
     "space_waiting": "Скачана, ещё не установлена",
-    "space_running": "Сначала закройте игру"
+    "space_running": "Сначала закройте игру",
+    "downloads_clear": "Убрать установленные",
+    "downloads_take_off": "Убрать из списка",
+    "downloads_delete_files": "Удалить файлы…",
+    "downloads_start_now": "Скачать сейчас",
+    "downloads_cleared_one": "Убрано из списка",
+    "downloads_cleared": "Убрано из списка: {{n}}",
+    "downloads_cleared_note": "Ничего не удалено: игры остались как были"
   }
 }

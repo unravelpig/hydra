@@ -42,7 +42,22 @@ fn offsets(container: &str) -> Option<ScrollOffsets> {
     })
 }
 
-fn apply(container: &str, to: ScrollOffsets) {
+/// A scroll offset on a whole pixel of the screen.
+pub(super) fn snap(offset: f32, scale: f32) -> f32 {
+    let scale = if scale > 0. { scale } else { 1. };
+    (offset * scale).round() / scale
+}
+
+fn apply(container: &str, to: ScrollOffsets, scale: f32) {
+    // the handheld layout: a pixel of the screen (at 150 % half of the whole
+    // offsets fall between two, and every cover is drawn again)
+    let whole = |v: f64| {
+        if crate::big_picture::handheld::enabled() {
+            snap(v as f32, scale)
+        } else {
+            v.round() as f32
+        }
+    };
     with(|nav| {
         if let Some(entry) = nav.scrolls.get(container) {
             entry
@@ -50,8 +65,8 @@ fn apply(container: &str, to: ScrollOffsets) {
                 // whole-pixel scroll offsets: a top of 543.725 lands on
                 // 544
                 .set_offset(point(
-                    px(-(to.left.round() as f32)),
-                    px(-(to.top.round() as f32)),
+                    px(-whole(to.left)),
+                    px(-whole(to.top)),
                 ));
         }
     });
@@ -117,7 +132,7 @@ fn tick(window: &mut Window) {
         return;
     }
     for (container, position, finished) in steps {
-        apply(&container, position);
+        apply(&container, position, window.scale_factor());
         if finished {
             cancel(&container);
         }

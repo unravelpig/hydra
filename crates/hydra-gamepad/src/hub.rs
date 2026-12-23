@@ -20,6 +20,10 @@ use crate::raw::{Gamepads, RawGamepad};
 /// How often the controllers are read.
 pub const SAMPLE_INTERVAL: Duration = Duration::from_millis(8);
 
+/// How often while nobody listens (a game is in front): enough to see a
+/// controller come and go.
+pub const RESTING_INTERVAL: Duration = Duration::from_millis(160);
+
 type Waker = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Debug, Clone, Copy)]
@@ -43,6 +47,7 @@ struct Shared {
     state: Mutex<State>,
     wake_pending: AtomicBool,
     stop: AtomicBool,
+    resting: AtomicBool,
 }
 
 impl Shared {
@@ -81,6 +86,7 @@ impl GamepadHub {
             state: Mutex::new(State::default()),
             wake_pending: AtomicBool::new(false),
             stop: AtomicBool::new(false),
+            resting: AtomicBool::new(false),
         });
         let thread = std::thread::Builder::new()
             .name("gamepad-hub".into())
@@ -92,6 +98,15 @@ impl GamepadHub {
         Self {
             shared,
             thread: Some(thread),
+        }
+    }
+
+    /// Reads the controllers seldom while the window is not the one in front,
+    /// and at once again when it is.
+    pub fn set_resting(&self, resting: bool) {
+        let before = self.shared.resting.swap(resting, Ordering::AcqRel);
+        if let Some(thread) = self.thread.as_ref().filter(|_| before && !resting) {
+            thread.thread().unpark();
         }
     }
 
@@ -199,7 +214,12 @@ fn sampler(shared: Arc<Shared>, mut backends: Vec<Box<dyn Backend>>) {
             shared.wake();
         }
 
-        std::thread::sleep(SAMPLE_INTERVAL);
+        // (parked, so that coming back does not wait for the end of a rest)
+        if shared.resting.load(Ordering::Acquire) {
+            std::thread::park_timeout(RESTING_INTERVAL);
+        } else {
+            std::thread::sleep(SAMPLE_INTERVAL);
+        }
     }
 
     for (key, _) in rumble_ends {

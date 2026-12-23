@@ -213,7 +213,8 @@ impl VerticalGameCard {
 
         let color = self.progress_color;
         let label_color = crate::theme::mix(color, white(1.), 0.3);
-        let shine = completed.then(|| {
+        // (a handheld: the full bar is enough, the shine never ends)
+        let shine = (completed && !crate::big_picture::handheld::enabled()).then(|| {
             // the completed shine: 1.7s cubic-bezier(0.4, 0, 0.2, 1),
             // looping; the timing function runs per keyframe interval
             window.request_animation_frame();

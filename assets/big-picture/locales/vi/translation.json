@@ -1028,6 +1028,13 @@
     "ago_year": "một năm trước",
     "ago_years": "{{n}} năm trước",
     "space_waiting": "Đã tải, chưa cài đặt",
-    "space_running": "Hãy đóng trò chơi trước"
+    "space_running": "Hãy đóng trò chơi trước",
+    "downloads_clear": "Gỡ những trò đã cài",
+    "downloads_take_off": "Gỡ khỏi danh sách này",
+    "downloads_delete_files": "Xóa các tệp…",
+    "downloads_start_now": "Tải ngay",
+    "downloads_cleared_one": "Đã gỡ khỏi danh sách",
+    "downloads_cleared": "Đã gỡ {{n}} khỏi danh sách",
+    "downloads_cleared_note": "Không có gì bị xóa: các trò chơi vẫn như cũ"
   }
 }

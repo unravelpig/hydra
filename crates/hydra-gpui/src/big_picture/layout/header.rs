@@ -71,6 +71,18 @@ impl PresenceIcon {
     }
 }
 
+thread_local! {
+    /// The header's search, for the store page to draw it as its own field.
+    static STORE_FIELD: std::cell::RefCell<Option<InputState>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The one search there is: the header's text, which the handheld layout
+/// draws in the store.
+pub(in crate::big_picture) fn store_field() -> Option<InputState> {
+    STORE_FIELD.with(|field| field.borrow().clone())
+}
+
 pub struct HeaderState {
     pub(in crate::big_picture) search: InputState,
     open: bool,
@@ -90,12 +102,18 @@ pub struct HeaderState {
     /// The trigger takes the focus back on the next frame (after
     /// `close_search_keeping_focus`).
     refocus_trigger: bool,
+    /// The handheld layout: the store's field takes the keyboard once the
+    /// store shows.
+    store_wanted: bool,
+    /// The search was submitted: the focus goes on to the results.
+    to_results: bool,
 }
 
 impl HeaderState {
     pub fn new(cx: &mut Context<BigPicture>) -> Self {
         let search = InputState::new(cx);
         search.info_mut().max_length = Some(MAX_SEARCH_LENGTH);
+        STORE_FIELD.with(|field| *field.borrow_mut() = Some(search.clone()));
         let text = search.text.clone();
         cx.subscribe(
             &text,
@@ -119,6 +137,8 @@ impl HeaderState {
             bg_hover: Tween::new(0., 200., css_ease_in_out),
             bg_open: Tween::new(0., 200., css_ease_in_out),
             refocus_trigger: false,
+            store_wanted: false,
+            to_results: false,
         }
     }
 }
@@ -151,12 +171,14 @@ impl BigPicture {
     }
 
     fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // the handheld layout has one search, the store's
+        if crate::big_picture::handheld::enabled() {
+            self.store_search_open(cx);
+            return;
+        }
         let now = Instant::now();
         let header = &mut self.header;
         header.dismissed_while_focused = false;
-        if crate::big_picture::handheld::enabled() {
-            log::info!("search: opened ({:?})", nav::input_mode());
-        }
         header.open = true;
         header.input_t.set(1., now);
         window.focus(&header.search.focus, cx);
@@ -164,20 +186,6 @@ impl BigPicture {
             header.search.focus.downgrade(),
             window,
         );
-        // a tap's own press takes the focus off the field it opened: the
-        // field takes it again once the press is over
-        cx.defer_in(window, |root, window, cx| {
-            if crate::big_picture::handheld::enabled()
-                && root.header.open
-                && !root.header.search.focus.is_focused(window)
-            {
-                window.focus(&root.header.search.focus, cx);
-                crate::big_picture::components::virtual_keyboard::request_open(
-                    root.header.search.focus.downgrade(),
-                    window,
-                );
-            }
-        });
         cx.notify();
     }
 
@@ -263,14 +271,52 @@ impl BigPicture {
         }
     }
 
-    /// The store's own search field (handhelds): the header's search opens,
-    /// with the on-screen keyboard.
-    pub(in crate::big_picture) fn store_search_open(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_search(window, cx);
+    /// The handheld layout's search, from anywhere: the store, its field
+    /// with the keyboard.
+    pub(in crate::big_picture) fn store_search_open(&mut self, cx: &mut Context<Self>) {
+        if !self.is_on_catalogue() {
+            self.navigate("/catalogue", false, cx);
+        }
+        self.pages.catalogue.scroll_to_top();
+        self.clear_pending_route_focus();
+        self.header.store_wanted = true;
+        cx.notify();
+    }
+
+    /// The handheld layout's part of [`header_effects`](Self::header_effects).
+    fn store_search_effects(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::big_picture::pages::catalogue::header::{SEARCH_ID, first_result};
+        let on_store = self.is_on_catalogue();
+        if on_store {
+            // the field follows ?title=
+            let title = self.catalogue_title();
+            if self.header.search.value(cx) != title {
+                self.header.search.set_value(&title, cx);
+            }
+        }
+        if std::mem::take(&mut self.header.store_wanted) && on_store {
+            window.focus(&self.header.search.focus, cx);
+            crate::big_picture::components::virtual_keyboard::request_open(
+                self.header.search.focus.downgrade(),
+                window,
+            );
+            nav::request_focus_when_available(SEARCH_ID, window);
+        }
+        // the keyboard closed: on to what was found, or back to the field
+        if self.header.refocus_trigger
+            && nav::active_layer_id().as_deref()
+                != Some(hydra_bp_nav::virtual_keyboard::VIRTUAL_KEYBOARD_LAYER_ID)
+        {
+            self.header.refocus_trigger = false;
+            if on_store && nav::input_mode() == hydra_bp_nav::input_mode::InputMode::Gamepad {
+                let target = std::mem::take(&mut self.header.to_results)
+                    .then(first_result)
+                    .flatten()
+                    .unwrap_or_else(|| SEARCH_ID.to_string());
+                nav::request_focus_when_available(&target, window);
+            }
+        }
+        nav::screen_actions("header", ScreenActions::default());
     }
 
     /// The store's search cleared.
@@ -308,6 +354,10 @@ impl BigPicture {
     ) {
         if self.is_on_catalogue() {
             self.dismiss_search(window, cx);
+            if crate::big_picture::handheld::enabled() {
+                self.header.to_results = true;
+                self.header.refocus_trigger = true;
+            }
             return;
         }
         let value = self.header.search.value(cx);
@@ -325,6 +375,10 @@ impl BigPicture {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if crate::big_picture::handheld::enabled() {
+            self.store_search_effects(window, cx);
+            return;
+        }
         if self.header.refocus_trigger {
             // the trigger takes the focus back
             if nav::input_mode() != hydra_bp_nav::input_mode::InputMode::Gamepad {
@@ -484,7 +538,7 @@ impl BigPicture {
                         if left {
                             d.left(px(theme::spacing(6.)))
                         } else {
-                            d.right(px(theme::spacing(6.)))
+                            d.right(px(if handheld { 16. } else { theme::spacing(6.) }))
                         }
                     })
                     .opacity(presence.opacity.value(now) * icon_opacity)
@@ -559,20 +613,7 @@ impl BigPicture {
             let input_visible = open || input_t > 0.0;
             let input = {
                 let this = this.clone();
-                let field_focus = header.search.focus.clone();
                 div()
-                    // a handheld: a tap on the open field brings the
-                    // keyboard back (closed, the field kept the focus). In
-                    // the capture phase: the text keeps the press for itself
-                    .when(handheld && open, |d| {
-                        d.capture_any_mouse_down(move |_, window, cx| {
-                            window.focus(&field_focus, cx);
-                            crate::big_picture::components::virtual_keyboard::request_open(
-                                field_focus.downgrade(),
-                                window,
-                            );
-                        })
-                    })
                     .absolute()
                     .left_0()
                     .top_0()
@@ -594,11 +635,7 @@ impl BigPicture {
                             .grayscale_text()
                             .accepts_input(open)
                             .state(header.search.text.downgrade())
-                            .placeholder(if handheld {
-                                crate::app::tr_or("big_picture.search_placeholder", "Search games")
-                            } else {
-                                "Looking for anything in particular?".into()
-                            })
+                            .placeholder("Looking for anything in particular?")
                             .placeholder_color(white(0.5 * input_t * input_t))
                             .selection_color(hsla(rgba8(0x3e, 0x62, 0xc0, input_t)))
                             .caret_color(hsla(crate::big_picture::theme::white(input_t)))
@@ -644,10 +681,8 @@ impl BigPicture {
                 .items_center()
                 .h(px(56.))
                 .when(handheld, |d| {
-                    d.overflow_hidden()
-                        .rounded(px(28.))
-                        .min_w(px(64.))
-                        .ml(px(theme::spacing(2.)))
+                    // a button: the field is the store's
+                    d.flex_none().w(px(56.)).rounded(px(28.))
                 })
                 .bg(bg)
                 .when(open_t > 0., |d| {
@@ -678,7 +713,9 @@ impl BigPicture {
                     }
                 })
                 .children(icons);
-            let form = if open {
+            let form = if handheld {
+                form.child(trigger)
+            } else if open {
                 form.child(trigger).child(input)
             } else {
                 form.child(input).child(trigger)
@@ -783,15 +820,12 @@ impl BigPicture {
                             Some(tabs) => d.child(tabs),
                             None => d.child(back),
                         })
+                        .when(handheld, |d| d.child(div().flex_1()))
                         .child(form)
                         // handhelds: the download, the network, the battery
-                        // and the clock (they leave their room to the
-                        // search while it is being typed in)
+                        // and the clock
                         .children(
-                            (handheld
-                                && !(self.header.open
-                                    && self.header.search.focus.is_focused(window)))
-                                .then(|| crate::big_picture::handheld::status_bar::render(cx)),
+                            handheld.then(|| crate::big_picture::handheld::status_bar::render(cx)),
                         )
                         .children(handheld_profile),
                 )

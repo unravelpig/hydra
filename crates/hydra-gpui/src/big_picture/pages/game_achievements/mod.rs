@@ -1095,7 +1095,7 @@ fn hero(hero_src: &str, logo_src: &str, since: Instant, window: &mut Window) -> 
         )
     });
     // the drift: scale 1 -> 1.08, x / y 0 -> -8, 20s ease-in-out, mirrored
-    let drift = if crate::big_picture::dev::frozen() {
+    let drift = if crate::big_picture::dev::frozen() || crate::big_picture::handheld::enabled() {
         0.
     } else {
         window.request_animation_frame();

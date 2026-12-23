@@ -1038,6 +1038,7 @@ pub fn library_row(
         .px(px(theme::spacing(16.)))
         .child(carousel.render_with(
             CarouselOptions {
+                away: false,
                 header_meta: Some(super::compact_number(Some(total as f64)).into()),
                 card: Some(card),
                 mask_fade: true,

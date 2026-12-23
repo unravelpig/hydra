@@ -288,7 +288,9 @@ fn layers(
 /// The animated hero image's main picture: the art covering the hero,
 /// drifting.
 fn drift(image: ImageSource, window: &mut Window) -> AnyElement {
-    let v = if crate::big_picture::dev::frozen() {
+    // a handheld: the picture stands. Its drift drew the whole window at
+    // every refresh of the screen, for as long as the page was open
+    let v = if crate::big_picture::dev::frozen() || crate::big_picture::handheld::enabled() {
         0.
     } else {
         window.request_animation_frame();

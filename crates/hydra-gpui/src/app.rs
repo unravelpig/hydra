@@ -333,15 +333,19 @@ pub fn storage_remove(key: &str) {
 
 /// The whole userPreferences object (empty when never saved).
 pub fn preferences() -> Value {
-    db().get::<Value>(keys::USER_PREFERENCES)
-        .unwrap_or_else(|| Value::Object(Default::default()))
+    shared_preferences().map_or_else(|| Value::Object(Default::default()), |v| (*v).clone())
+}
+
+/// [`preferences`] without a copy (`None` when never saved): for what every
+/// frame asks.
+pub fn shared_preferences() -> Option<std::sync::Arc<Value>> {
+    db().hot_value(keys::USER_PREFERENCES)
 }
 
 /// A boolean user preference, false when unset.
 pub fn preference(key: &str) -> bool {
-    preferences()
-        .get(key)
-        .and_then(Value::as_bool)
+    shared_preferences()
+        .and_then(|preferences| preferences.get(key).and_then(Value::as_bool))
         .unwrap_or(false)
 }
 

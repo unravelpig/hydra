@@ -110,8 +110,24 @@ impl DownloadsPage {
             .and_then(|d| d.get("downloader"))
             .and_then(|v| v.as_i64());
         let is_epic = downloader == Some(hydra_core::repacks::Downloader::Epic as i64);
+        // the handheld layout: a finger moves the page, not the cards
+        let start_now = crate::big_picture::handheld::enabled().then(|| {
+            ContextMenuItem::new(
+                "start-now",
+                crate::app::tr_or("big_picture.downloads_start_now", "Download now"),
+            )
+            .disabled(locked)
+            .on_select(with_game(|_, game, _, cx| {
+                super::moves::run_placement(
+                    game,
+                    hydra_bp_data::download_moves::Commit::StartNow,
+                    false,
+                    cx,
+                )
+            }))
+        });
         match menu.section {
-            Variant2::Queued => vec![
+            Variant2::Queued => start_now.into_iter().chain([
                 ContextMenuItem::new("move-to-paused", "Pause")
                     .disabled(locked)
                     .on_select(with_game(|page, game, _, cx| {
@@ -124,9 +140,9 @@ impl DownloadsPage {
                     .on_select(with_game(|page, game, _, cx| {
                         page.cancel_and_refocus(game, Variant2::Queued, cx)
                     })),
-            ],
+            ]).collect(),
             Variant2::Paused => {
-                let mut items = Vec::new();
+                let mut items: Vec<ContextMenuItem> = start_now.into_iter().collect();
                 let status = download
                     .and_then(|d| d.get("status"))
                     .and_then(|v| v.as_str());
@@ -219,6 +235,44 @@ impl DownloadsPage {
                         })),
                     );
                 }
+                // the handheld layout says what goes: the entry of the
+                // list, or the files
+                if crate::big_picture::handheld::enabled() {
+                    use crate::big_picture::handheld::cleared;
+                    if cleared::can(&game) {
+                        items.push(
+                            ContextMenuItem::new(
+                                "take-off-list",
+                                crate::app::tr_or(
+                                    "big_picture.downloads_take_off",
+                                    "Take off this list",
+                                ),
+                            )
+                            .disabled(locked)
+                            .restore_focus_on_close(false)
+                            .on_select(with_game(|page, game, _, cx| {
+                                page.take_off_list(std::slice::from_ref(game), cx)
+                            })),
+                        );
+                    }
+                    if !is_epic {
+                        items.push(
+                            ContextMenuItem::new(
+                                "delete-files",
+                                crate::app::tr_or(
+                                    "big_picture.downloads_delete_files",
+                                    "Delete the files…",
+                                ),
+                            )
+                            .danger(true)
+                            .disabled(locked)
+                            .on_select(with_game(|page, game, _, cx| {
+                                page.ask_to_delete(game, cx)
+                            })),
+                        );
+                        return items;
+                    }
+                }
                 // Remove: always for a completed download
                 items.push(
                     ContextMenuItem::new("remove", "Remove")
@@ -287,6 +341,72 @@ impl DownloadsPage {
         crate::services::downloads::cancel_and_remove(game.shop(), game.object_id());
         crate::big_picture::library::reload(cx);
         self.pending_focus = next;
+    }
+
+    /// Takes finished downloads off the page: the games and the files stay.
+    pub(super) fn take_off_list(&mut self, games: &[LibraryGame], cx: &mut App) {
+        use crate::big_picture::handheld::cleared;
+        let Some(last) = games.last() else { return };
+        let gone: Vec<&str> = games.iter().map(LibraryGame::id).collect();
+        self.pending_focus = self
+            .shown
+            .completed
+            .iter()
+            .find(|game| !gone.contains(&game.id()))
+            .map(|game| main_focus_id(game.id()))
+            .or_else(|| self.removal_fallback_focus_id(None, last.id()))
+            .filter(|id| !gone.iter().any(|gone| *id == main_focus_id(gone)))
+            .or_else(|| self.shown.active.is_some().then(super::hero_primary_focus_id));
+        cleared::clear(games.iter(), self.finished.iter());
+        let text = |key: &str, default: &str| {
+            crate::app::tr_or(&format!("big_picture.{key}"), default).to_string()
+        };
+        let title = if games.len() == 1 {
+            text("downloads_cleared_one", "Off the list")
+        } else {
+            text("downloads_cleared", "{{n}} off the list")
+                .replace("{{n}}", &games.len().to_string())
+        };
+        let message = text(
+            "downloads_cleared_note",
+            "Nothing was deleted: the games stay as they were",
+        );
+        // (the page is being updated now)
+        cx.defer(move |cx| {
+            crate::big_picture::components::toast::show_success(
+                title,
+                hydra_bp_data::toast::ToastOptions {
+                    message: Some(message),
+                    ..Default::default()
+                },
+                cx,
+            )
+        });
+    }
+
+    /// Asks before the files of a finished download go, saying what goes
+    /// with them and how much it frees.
+    fn ask_to_delete(&mut self, game: &LibraryGame, _cx: &mut App) {
+        let game = game.clone();
+        crate::ui_thread::spawn(
+            "bp-downloads-measure",
+            {
+                let game = game.clone();
+                move || crate::services::game_space::of_download(&game)
+            },
+            move |entry, cx| match entry {
+                Some(entry) => crate::big_picture::handheld::dialogs::remove(entry, cx),
+                // nothing on the disk: only the entry is left
+                None => {
+                    if let Some(root) = crate::big_picture::root() {
+                        root.update(cx, |root, cx| {
+                            root.pages.downloads.remove_completed(&game, cx);
+                            cx.notify();
+                        });
+                    }
+                }
+            },
+        );
     }
 
     /// Removes a completed download: stops seeding, deletes the folder,

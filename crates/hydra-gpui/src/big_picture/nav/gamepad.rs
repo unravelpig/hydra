@@ -65,6 +65,15 @@ fn pump(window: AnyWindowHandle, cx: &mut App) {
     });
 }
 
+/// The window is in front, or something else is (a game).
+pub fn window_active(active: bool) {
+    PAD.with(|pad| {
+        if let Some(pad) = pad.borrow().as_ref() {
+            pad.hub.set_resting(!active);
+        }
+    });
+}
+
 /// Turns the controllers' input on or off; off at once (a blur, Alt /
 /// Meta), the running repeats stop before the next pump.
 pub fn set_input_enabled(enabled: bool) {

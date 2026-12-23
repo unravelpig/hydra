@@ -1249,6 +1249,13 @@
     "ago_year": "hace un año",
     "ago_years": "hace {{n}} años",
     "space_waiting": "Descargado, sin instalar",
-    "space_running": "Cierra antes el juego"
+    "space_running": "Cierra antes el juego",
+    "downloads_clear": "Quitar los ya instalados",
+    "downloads_take_off": "Quitar de esta lista",
+    "downloads_delete_files": "Borrar los archivos…",
+    "downloads_start_now": "Descargar ahora",
+    "downloads_cleared_one": "Quitado de la lista",
+    "downloads_cleared": "{{n}} quitados de la lista",
+    "downloads_cleared_note": "No se ha borrado nada: los juegos siguen como estaban"
   }
 }

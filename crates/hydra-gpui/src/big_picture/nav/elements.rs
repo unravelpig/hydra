@@ -63,6 +63,7 @@ pub fn in_scroll<R>(id: &str, f: impl FnOnce() -> R) -> R {
 pub fn scroll_probe(id: &str, handle: &ScrollHandle) -> AnyElement {
     let id = id.to_string();
     let handle = handle.clone();
+    let layer = current_scope().layer_id;
     canvas(
         move |bounds, _, _| {
             with(|nav| {
@@ -73,6 +74,8 @@ pub fn scroll_probe(id: &str, handle: &ScrollHandle) -> AnyElement {
                         bounds,
                         handle,
                         parent,
+                        layer,
+                        drawn: nav.drawn,
                     },
                 );
             })
