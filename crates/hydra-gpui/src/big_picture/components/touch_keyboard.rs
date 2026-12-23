@@ -327,4 +327,12 @@ impl BigPicture {
         let top = self.touch_keyboard.top.filter(|_| self.touch_keyboard.avoiding)?;
         Some((f32::from(window.viewport_size().height) - top).max(0.))
     }
+
+    /// What the keyboard covers while it shows: a dialog stays over all of
+    /// it (its buttons are under its field).
+    pub(in crate::big_picture) fn touch_keyboard_height(&self, window: &Window) -> f32 {
+        self.touch_keyboard.top.map_or(0., |top| {
+            (f32::from(window.viewport_size().height) - top).max(0.)
+        })
+    }
 }

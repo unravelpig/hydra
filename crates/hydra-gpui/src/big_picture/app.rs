@@ -355,7 +355,7 @@ impl Render for BigPicture {
                                         .left(px(-layout::sidebar::spacer()))
                                         .w(viewport.width)
                                         // (centred over the keyboard)
-                                        .h(viewport.height - px(touch_room.unwrap_or(0.)))
+                                        .h(viewport.height - px(self.touch_keyboard_height(window)))
                                         .children(layer)
                                 });
                                 // the handheld bar is wide and solid: the

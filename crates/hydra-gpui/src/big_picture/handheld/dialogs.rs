@@ -93,6 +93,14 @@ fn open(kind: Kind, cx: &mut App) {
     redraw(cx);
 }
 
+/// The dialog's field goes with it, and the keyboard with the field: what the
+/// field submits to holds the field too.
+fn let_go(kind: &Kind) {
+    if let Kind::Note { input, .. } | Kind::NewShelf { input, .. } = kind {
+        input.info_mut().submit = None;
+    }
+}
+
 fn close(restore: bool, window: &mut Window, cx: &mut App) {
     let dialog = DIALOG.with(|dialog| {
         let mut slot = dialog.borrow_mut();
@@ -101,6 +109,9 @@ fn close(restore: bool, window: &mut Window, cx: &mut App) {
         }
         slot.take()
     });
+    if let Some(dialog) = &dialog {
+        let_go(&dialog.kind);
+    }
     if let Some(id) = dialog.and_then(|dialog| dialog.restore)
         && restore
     {
@@ -167,7 +178,10 @@ fn go_to(kind: Kind, cx: &mut App) {
     motion.set_visible(true, Instant::now());
     DIALOG.with(|dialog| {
         let mut slot = dialog.borrow_mut();
-        let restore = slot.take().and_then(|dialog| dialog.restore);
+        let restore = slot.take().and_then(|dialog| {
+            let_go(&dialog.kind);
+            dialog.restore
+        });
         *slot = Some(Dialog {
             kind,
             motion,
