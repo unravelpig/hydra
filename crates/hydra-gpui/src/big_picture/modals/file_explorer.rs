@@ -91,7 +91,8 @@ fn list_scroll_id(layer_id: &str) -> String {
 /// The system's own dialog, for who would rather use it (the handheld
 /// layout: a finger drives it well). A pick is as one made here.
 fn open_system_dialog(access: Access) -> Handler {
-    Handler::new(move |_, cx| {
+    Handler::new(move |window, cx| {
+        let owner = crate::services::file_dialog::Owner::of(window);
         let Some(root) = crate::big_picture::root() else {
             return;
         };
@@ -102,7 +103,12 @@ fn open_system_dialog(access: Access) -> Handler {
                     o.title.to_string(),
                     o.filters.clone(),
                     o.select_directory && !o.select_file_and_directory,
-                    modal.current_path.clone(),
+                    // (a folder that can't be read: the system's own choice)
+                    if modal.error.is_some() {
+                        String::new()
+                    } else {
+                        modal.current_path.clone()
+                    },
                 )
             })
         });
@@ -119,7 +125,9 @@ fn open_system_dialog(access: Access) -> Handler {
                 if hydra_core::test_mode::block("the system's file dialog") {
                     return None;
                 }
-                let mut dialog = crate::services::file_dialog::FileDialog::new().set_title(title);
+                let mut dialog = crate::services::file_dialog::FileDialog::new()
+                    .over(owner)
+                    .set_title(title);
                 if !at.is_empty() {
                     dialog = dialog.set_directory(at);
                 }
@@ -269,10 +277,17 @@ impl FileExplorerModal {
             return;
         }
         self.loading = true;
+        let handheld = crate::big_picture::handheld::enabled();
         let (access, request) = (self.access, self.request);
         crate::ui_thread::spawn(
             "bp-file-explorer-read",
-            move || fe::read_directory(&path).map_err(|e| e.kind()),
+            move || {
+                let mut entries = fe::read_directory(&path).map_err(|e| e.kind())?;
+                if handheld {
+                    entries.retain(|entry| !fe::is_protected(&entry.path));
+                }
+                Ok(entries)
+            },
             move |result, cx| {
                 update(access, cx, |m| {
                     if m.request != request {

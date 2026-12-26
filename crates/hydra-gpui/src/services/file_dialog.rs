@@ -23,12 +23,63 @@ impl Drop for Open {
     }
 }
 
+/// The window a dialog opens over (Windows; elsewhere it says nothing).
+#[derive(Clone, Copy, Default)]
+pub struct Owner(#[cfg_attr(not(windows), allow(dead_code))] Option<std::num::NonZeroIsize>);
+
+impl Owner {
+    pub fn of(window: &gpui::Window) -> Self {
+        #[cfg(windows)]
+        {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if let Ok(RawWindowHandle::Win32(handle)) =
+                HasWindowHandle::window_handle(window).map(|h| h.as_raw())
+            {
+                return Owner(Some(handle.hwnd));
+            }
+        }
+        let _ = window;
+        Owner(None)
+    }
+}
+
+#[cfg(windows)]
+impl raw_window_handle::HasWindowHandle for Owner {
+    fn window_handle(
+        &self,
+    ) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
+        let hwnd = self.0.ok_or(raw_window_handle::HandleError::Unavailable)?;
+        let handle = raw_window_handle::Win32WindowHandle::new(hwnd);
+        // SAFETY: the handle comes from the app's own open window
+        Ok(unsafe { raw_window_handle::WindowHandle::borrow_raw(handle.into()) })
+    }
+}
+
+#[cfg(windows)]
+impl raw_window_handle::HasDisplayHandle for Owner {
+    fn display_handle(
+        &self,
+    ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
+        Ok(raw_window_handle::DisplayHandle::windows())
+    }
+}
+
 pub struct FileDialog(rfd::FileDialog);
 
 impl FileDialog {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self(rfd::FileDialog::new())
+    }
+
+    /// Opens over `owner`, in front of it even in full screen.
+    pub fn over(self, owner: Owner) -> Self {
+        #[cfg(windows)]
+        if owner.0.is_some() {
+            return Self(self.0.set_parent(&owner));
+        }
+        let _ = owner;
+        self
     }
 
     pub fn set_directory<P: AsRef<Path>>(self, path: P) -> Self {

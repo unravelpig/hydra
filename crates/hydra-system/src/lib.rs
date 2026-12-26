@@ -10,6 +10,8 @@
 //! `HYDRA_SYSTEM_DEMO=1` answers every read with fixed values, to look at
 //! the UI on a desktop.
 
+use std::sync::atomic::{AtomicU8, Ordering};
+
 pub mod display;
 pub mod program_window;
 pub mod touch_keyboard;
@@ -138,6 +140,10 @@ pub enum SettingsPage {
     DateTime,
 }
 
+/// The levels the demo answers with, once changed.
+static DEMO_VOLUME: AtomicU8 = AtomicU8::new(60);
+static DEMO_BRIGHTNESS: AtomicU8 = AtomicU8::new(70);
+
 fn demo() -> bool {
     std::env::var("HYDRA_SYSTEM_DEMO").is_ok_and(|v| v == "1")
 }
@@ -186,7 +192,7 @@ pub fn set_radio(kind: RadioKind, on: bool) -> Result<(), String> {
 pub fn volume() -> Option<Volume> {
     if demo() {
         return Some(Volume {
-            level: 60,
+            level: DEMO_VOLUME.load(Ordering::Relaxed),
             muted: false,
         });
     }
@@ -195,22 +201,33 @@ pub fn volume() -> Option<Volume> {
 
 /// `level`: 0 to 100.
 pub fn set_volume(level: u8) -> Result<(), String> {
+    if demo() {
+        DEMO_VOLUME.store(level.min(100), Ordering::Relaxed);
+        return Ok(());
+    }
     platform::set_volume(level.min(100))
 }
 
 pub fn set_muted(muted: bool) -> Result<(), String> {
+    if demo() {
+        return Ok(());
+    }
     platform::set_muted(muted)
 }
 
 /// The built-in screen's brightness, 0 to 100.
 pub fn brightness() -> Option<u8> {
     if demo() {
-        return Some(70);
+        return Some(DEMO_BRIGHTNESS.load(Ordering::Relaxed));
     }
     platform::brightness()
 }
 
 pub fn set_brightness(level: u8) -> Result<(), String> {
+    if demo() {
+        DEMO_BRIGHTNESS.store(level.min(100), Ordering::Relaxed);
+        return Ok(());
+    }
     platform::set_brightness(level.min(100))
 }
 

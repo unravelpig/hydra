@@ -145,6 +145,25 @@ pub fn read_directory(dir_path: impl AsRef<Path>) -> io::Result<Vec<DirectoryEnt
     Ok(result)
 }
 
+/// Windows hides it even from who shows the hidden files: its own links with
+/// no access ("C:\\Documents and Settings", "C:\\Archivos de programa") and
+/// the like.
+pub fn is_protected(path: impl AsRef<Path>) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
+        const PROTECTED: u32 = 0x2 | 0x4;
+        fs::symlink_metadata(path)
+            .is_ok_and(|stats| stats.file_attributes() & PROTECTED == PROTECTED)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 /// What `file_path` is: a path that cannot be read does not exist.
 pub fn path_info(file_path: impl AsRef<Path>) -> PathInfo {
     match fs::metadata(file_path) {
