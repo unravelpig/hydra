@@ -13,8 +13,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui::{
-    AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled, Window, div,
-    px,
+    AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 use hydra_bp_data::toast::ToastOptions;
 use hydra_bp_nav::{FocusDirection, FocusOverrideTarget, FocusOverrides};
@@ -269,6 +269,32 @@ fn stepped(level: u8, delta: i16) -> u8 {
     (i16::from(level) + delta).clamp(0, 100) as u8
 }
 
+fn set_volume(level: u8, cx: &mut App) {
+    apply(
+        Change::Volume,
+        move |state| {
+            state.volume = Some(Volume {
+                level,
+                muted: false,
+            })
+        },
+        move || {
+            hydra_system::set_muted(false)?;
+            hydra_system::set_volume(level)
+        },
+        cx,
+    );
+}
+
+fn set_brightness(level: u8, cx: &mut App) {
+    apply(
+        Change::Brightness,
+        move |state| state.brightness = Some(level),
+        move || hydra_system::set_brightness(level),
+        cx,
+    );
+}
+
 fn volume_step(delta: i16) -> Handler {
     Handler::new(move |_, cx| {
         let Some(root) = crate::big_picture::root() else {
@@ -277,21 +303,7 @@ fn volume_step(delta: i16) -> Handler {
         let Some(volume) = root.read(cx).pages.settings.system.volume else {
             return;
         };
-        let level = stepped(volume.level, delta);
-        apply(
-            Change::Volume,
-            move |state| {
-                state.volume = Some(Volume {
-                    level,
-                    muted: false,
-                })
-            },
-            move || {
-                hydra_system::set_muted(false)?;
-                hydra_system::set_volume(level)
-            },
-            cx,
-        );
+        set_volume(stepped(volume.level, delta), cx);
     })
 }
 
@@ -303,18 +315,99 @@ fn brightness_step(delta: i16) -> Handler {
         let Some(brightness) = root.read(cx).pages.settings.system.brightness else {
             return;
         };
-        let level = stepped(brightness, delta);
-        apply(
-            Change::Brightness,
-            move |state| state.brightness = Some(level),
-            move || hydra_system::set_brightness(level),
-            cx,
-        );
+        set_brightness(stepped(brightness, delta), cx);
     })
 }
 
+/// What a level's track sets.
+type SetLevel = fn(u8, &mut App);
+
+/// The dimmest a finger leaves the screen: at 0 it could not find the way
+/// back.
+const DIMMEST: u8 = 5;
+
+/// The level under `x` on a track, in steps of 5.
+fn level_at(x: f32, left: f32, width: f32) -> u8 {
+    if width <= 0. {
+        return 0;
+    }
+    let step = 5.;
+    ((((x - left) / width).clamp(0., 1.) * 100. / step).round() * step) as u8
+}
+
+thread_local! {
+    /// The track a finger is on, and whether it already moves the level.
+    static SLIDING: std::cell::Cell<Option<(&'static str, bool)>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// A track's touch area, taller than what is drawn: a tap sets the level,
+/// and a finger that goes sideways takes it along (up or down moves the
+/// page).
+fn slide_area(key: &'static str, level: u8, set: SetLevel) -> AnyElement {
+    let area = std::rc::Rc::new(std::cell::Cell::new(gpui::Bounds::default()));
+    let (read, tapped) = (area.clone(), area.clone());
+    let at = |area: gpui::Bounds<gpui::Pixels>, x: gpui::Pixels| {
+        level_at(
+            f32::from(x),
+            f32::from(area.origin.x),
+            f32::from(area.size.width),
+        )
+    };
+    div()
+        .id(key)
+        .absolute()
+        .left_0()
+        .right_0()
+        .top(px(-20.))
+        .bottom(px(-20.))
+        .on_mouse_down(gpui::MouseButton::Left, move |_, _, _| {
+            SLIDING.set(Some((key, false)));
+            nav::touch::on_row();
+        })
+        .on_click(move |event, window, cx| {
+            if !nav::touch::dragged() {
+                set(at(tapped.get(), event.position().x), cx);
+                window.refresh();
+            }
+        })
+        .child(
+            gpui::canvas(
+                move |bounds, _, _| area.set(bounds),
+                move |_, _, window, _| {
+                    window.on_mouse_event(
+                        move |event: &gpui::MouseMoveEvent, phase, window, cx| {
+                            if phase != gpui::DispatchPhase::Bubble {
+                                return;
+                            }
+                            let Some((on, mut moving)) = SLIDING.get().filter(|(on, _)| *on == key)
+                            else {
+                                return;
+                            };
+                            if event.pressed_button != Some(gpui::MouseButton::Left) {
+                                SLIDING.set(None);
+                                return;
+                            }
+                            if !moving && nav::touch::take_sideways() {
+                                moving = true;
+                                SLIDING.set(Some((on, true)));
+                            }
+                            let to = at(read.get(), event.position.x);
+                            if moving && to != level {
+                                set(to, cx);
+                                window.refresh();
+                            }
+                        },
+                    );
+                },
+            )
+            .size_full(),
+        )
+        .into_any_element()
+}
+
 /// A level's track: the filled part and the value.
-fn track(level: u8, dimmed: bool) -> AnyElement {
+fn track(level: u8, dimmed: bool, (key, set): (&'static str, SetLevel)) -> AnyElement {
     div()
         .flex()
         .flex_1()
@@ -337,7 +430,8 @@ fn track(level: u8, dimmed: bool) -> AnyElement {
                         .w(gpui::relative(f32::from(level) / 100.))
                         .rounded(px(crate::big_picture::theme::corner(4.)))
                         .bg(theme::white(if dimmed { 0.35 } else { 0.9 })),
-                ),
+                )
+                .child(slide_area(key, level, set)),
         )
         .child(
             div()
@@ -358,6 +452,7 @@ fn level_row(
     label: SharedString,
     level: u8,
     dimmed: bool,
+    slide: (&'static str, SetLevel),
     down: (&'static str, Handler),
     up: (&'static str, Handler),
     overrides: &HashMap<String, FocusOverrides>,
@@ -393,7 +488,7 @@ fn level_row(
                 .child(label),
         )
         .child(button(down, "minus-circle"))
-        .child(track(level, dimmed))
+        .child(track(level, dimmed, slide))
         .child(button(up, "plus-circle"))
         .into_any_element()
 }
@@ -529,9 +624,8 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
         Default::default()
     };
     // Intel's card has a row of its own
-    let own_page = |gpu: &Gpu| {
-        gpu.vendor == hydra_system::GpuVendor::Intel && intel.installed.is_some()
-    };
+    let own_page =
+        |gpu: &Gpu| gpu.vendor == hydra_system::GpuVendor::Intel && intel.installed.is_some();
     let space = crate::services::game_space::state();
     // the rows, top to bottom, for the focus to step through
     let mut rows: Vec<Vec<String>> = Vec::new();
@@ -605,7 +699,14 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                 title: SharedString,
                 description: SharedString,
                 page: SettingsPage| {
-        link_row(id, icon_name, title, description, open(page), overrides_of(id))
+        link_row(
+            id,
+            icon_name,
+            title,
+            description,
+            open(page),
+            overrides_of(id),
+        )
     };
 
     Group::vertical(REGION_ID).scope(|| {
@@ -639,7 +740,10 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                     NETWORK_SETTINGS,
                     "globe",
                     tr("networks", "Choose a network"),
-                    tr("networks_description", "The networks in range, and their passwords"),
+                    tr(
+                        "networks_description",
+                        "The networks in range, and their passwords",
+                    ),
                     SettingsPage::Wifi,
                 ));
                 if let Some(on) = state.radios.bluetooth {
@@ -676,6 +780,7 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                         tr("volume", "Volume"),
                         volume.level,
                         volume.muted,
+                        ("system-volume-track", set_volume),
                         (VOLUME_DOWN, volume_step(-STEP)),
                         (VOLUME_UP, volume_step(STEP)),
                         &overrides,
@@ -686,7 +791,10 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                         MUTE,
                         "speaker-high",
                         tr("mute", "Mute"),
-                        tr("mute_description", "No sound from the device or its headphones"),
+                        tr(
+                            "mute_description",
+                            "No sound from the device or its headphones",
+                        ),
                         muted,
                         Handler::new(move |_, cx| {
                             let muted = !muted;
@@ -710,6 +818,9 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                         tr("brightness", "Brightness"),
                         brightness,
                         false,
+                        ("system-brightness-track", |level, cx| {
+                            set_brightness(level.max(DIMMEST), cx)
+                        }),
                         (BRIGHTNESS_DOWN, brightness_step(-STEP)),
                         (BRIGHTNESS_UP, brightness_step(STEP)),
                         &overrides,
@@ -720,14 +831,20 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                     SOUND_SETTINGS,
                     "speaker-high",
                     tr("sound_settings", "Sound output"),
-                    tr("sound_settings_description", "Speakers, headphones, the microphone"),
+                    tr(
+                        "sound_settings_description",
+                        "Speakers, headphones, the microphone",
+                    ),
                     SettingsPage::Sound,
                 ));
                 items.push(link(
                     DISPLAY_SETTINGS,
                     "monitor",
                     tr("display_settings", "Resolution and refresh rate"),
-                    tr("display_settings_description", "Also HDR, scaling and external screens"),
+                    tr(
+                        "display_settings_description",
+                        "Also HDR, scaling and external screens",
+                    ),
                     SettingsPage::Display,
                 ));
             }
@@ -755,10 +872,10 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                                     .pb(px(6.))
                                     .text_size(px(17.))
                                     .text_color(theme::white(0.7))
-                                    .child(tr("storage_free_of", "free of {{n}}").replace(
-                                        "{{n}}",
-                                        &size_label(disk.total),
-                                    )),
+                                    .child(
+                                        tr("storage_free_of", "free of {{n}}")
+                                            .replace("{{n}}", &size_label(disk.total)),
+                                    ),
                             )
                             .into_any_element(),
                         div()
@@ -788,7 +905,10 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                     STORAGE_SETTINGS,
                     "hard-drives",
                     tr("storage_settings", "Manage storage"),
-                    tr("storage_settings_description", "What takes up the space, and how to free it"),
+                    tr(
+                        "storage_settings_description",
+                        "What takes up the space, and how to free it",
+                    ),
                     SettingsPage::Storage,
                 ));
                 items.extend(player::space(&space, &overrides));
@@ -853,11 +973,9 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                         continue;
                     }
                     let version = match &gpu.driver_date {
-                        Some(date) => format!(
-                            "{} {} · {date}",
-                            tr("driver", "Driver"),
-                            gpu.driver_version
-                        ),
+                        Some(date) => {
+                            format!("{} {} · {date}", tr("driver", "Driver"), gpu.driver_version)
+                        }
                         None => format!("{} {}", tr("driver", "Driver"), gpu.driver_version),
                     };
                     match gpu.driver_page() {
@@ -867,15 +985,16 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                                 &id,
                                 "monitor",
                                 gpu.name.clone().into(),
-                                format!("{version} · {}", tr("driver_page", "Get the latest driver"))
-                                    .into(),
+                                format!(
+                                    "{version} · {}",
+                                    tr("driver_page", "Get the latest driver")
+                                )
+                                .into(),
                                 Handler::new(move |_, cx| cx.open_url(page)),
                                 overrides_of(&id),
                             ));
                         }
-                        None => items.push(panel(vec![
-                            detail(gpu.name.clone().into(), version),
-                        ])),
+                        None => items.push(panel(vec![detail(gpu.name.clone().into(), version)])),
                     }
                 }
             }
@@ -891,7 +1010,10 @@ pub fn render(state: &SystemState, part: Part, width: f32, window: &mut Window) 
                     POWER,
                     "lightning",
                     tr("power", "Power and battery"),
-                    tr("power_description", "Power mode, sleep and what drains the battery"),
+                    tr(
+                        "power_description",
+                        "Power mode, sleep and what drains the battery",
+                    ),
                     SettingsPage::Power,
                 ));
                 items.push(link(
@@ -972,7 +1094,11 @@ fn windows_updates_row(
     let status = match &state.work {
         Work::Checking => tr("own_checking", "Looking for updates\u{2026}").to_string(),
         Work::Starting => tr("windows_starting", "Windows asks for your permission").to_string(),
-        Work::Running { installing: false, index, count } => of(
+        Work::Running {
+            installing: false,
+            index,
+            count,
+        } => of(
             tr("windows_downloading", "Downloading {{n}} of {{total}}"),
             *index,
             *count,
@@ -992,9 +1118,11 @@ fn windows_updates_row(
         ),
         Work::None if count > 1 => tr("windows_some", "{{n}} updates wait: press to install them")
             .replace("{{n}}", &count.to_string()),
-        Work::None if state.restart => {
-            tr("windows_restart", "Restart the device to finish: press for the power menu").to_string()
-        }
+        Work::None if state.restart => tr(
+            "windows_restart",
+            "Restart the device to finish: press for the power menu",
+        )
+        .to_string(),
         Work::None if state.optional > 0 => format!(
             "{} \u{b7} {}",
             tr("own_up_to_date", "Up to date"),

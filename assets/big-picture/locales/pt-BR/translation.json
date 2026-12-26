@@ -1270,6 +1270,8 @@
     "look_wave": "Onda 05",
     "look_neon": "Neon 17",
     "look_arcade": "Fliperama 84",
+    "explorer_windows": "Usar o seletor do Windows",
+    "explorer_system": "Usar o seletor do sistema",
     "pick_title": "O que eu jogo?",
     "pick_description": "Quanto tempo você tem?",
     "pick_time_half": "Meia hora",

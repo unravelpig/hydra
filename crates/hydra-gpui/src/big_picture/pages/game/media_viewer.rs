@@ -865,6 +865,8 @@ pub fn render(viewer: &mut Viewer, props: Props, window: &mut Window) -> AnyElem
                         drag(None, cx);
                     }
                 })
+                // (its bars and its filmstrip follow the finger themselves)
+                .capture_any_mouse_down(|_, _, _| nav::touch::own())
                 .on_any_mouse_down(move |_, _, cx| (hooks.access)(cx, &mut |v| v.wake()))
                 .child(body)
                 .children(hover_tooltips(f32::from(window.viewport_size().height)))

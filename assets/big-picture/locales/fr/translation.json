@@ -1053,6 +1053,8 @@
     "look_wave": "Vague 05",
     "look_neon": "Néon 17",
     "look_arcade": "Arcade 84",
+    "explorer_windows": "Ouvrir le sélecteur de Windows",
+    "explorer_system": "Ouvrir le sélecteur du système",
     "pick_title": "À quoi jouer ?",
     "pick_description": "Combien de temps avez-vous ?",
     "pick_time_half": "Une demi-heure",

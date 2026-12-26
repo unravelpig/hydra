@@ -604,12 +604,15 @@ impl RestoreModal {
                 };
                 // the targets: padding 4, max height 280 (it scrolls only
                 // past that)
-                let list_box = div()
-                    .id("emu-save-modal-targets")
-                    .p(px(4.))
-                    .max_h(px(280.))
-                    .when(count > 4, |d| d.overflow_y_scroll())
-                    .child(list);
+                let list_box = nav::elements::finger_scroll(
+                    &"emu-save-modal-targets",
+                    div()
+                        .id("emu-save-modal-targets")
+                        .p(px(4.))
+                        .max_h(px(280.))
+                        .when(count > 4, |d| d.overflow_y_scroll())
+                        .child(list),
+                );
                 let hint = unformatted.then(|| {
                     // the hint: 13px / 1.4, the warning colour #e3b341
                     div()

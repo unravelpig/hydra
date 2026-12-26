@@ -1399,7 +1399,7 @@ impl BigPicture {
                 d.on_any_mouse_down(|_, _, cx| cx.stop_propagation())
                     .on_any_mouse_down(|_, window, cx| nav::input::press_blur(window, cx))
             })
-            .when(expanded && pointer, |d| {
+            .when(expanded && crate::big_picture::nav::taps(), |d| {
                 let this = this.clone();
                 d.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
                     let _ = this.update(cx, |root, cx| root.sidebar_overlay_pressed(window, cx));

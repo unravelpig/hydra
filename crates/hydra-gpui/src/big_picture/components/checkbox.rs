@@ -88,7 +88,12 @@ impl Checkbox {
         let id = self.focus_id.clone();
         crate::big_picture::handheld::hints::toggles(&id);
         let mut item = FocusItem::new(id.clone())
-            .label(self.label.as_ref().map(|l| l.to_string()).unwrap_or_default())
+            .label(
+                self.label
+                    .as_ref()
+                    .map(|l| l.to_string())
+                    .unwrap_or_default(),
+            )
             .navigation_state(if self.disabled {
                 NavigationNodeState::Disabled
             } else {
@@ -98,7 +103,9 @@ impl Checkbox {
             item = item.navigation_overrides(overrides);
         }
         if let (false, Some(on_change)) = (self.disabled, self.on_change.clone()) {
-            item = item.on_click(Handler::new(move |window, cx| on_change(!checked, window, cx)));
+            item = item.on_click(Handler::new(move |window, cx| {
+                on_change(!checked, window, cx)
+            }));
         }
         let row = div()
             .id(SharedString::from(id))
@@ -225,7 +232,7 @@ impl Checkbox {
                             .text_size(px(14.))
                             .line_height(px(16.))
                             .child(label)
-                            .when(pointer, |d| {
+                            .when(crate::big_picture::nav::taps() && !self.disabled, |d| {
                                 d.cursor_pointer().on_click(move |_, window, cx| {
                                     cx.stop_propagation();
                                     (toggle.0)(window, cx);
@@ -273,7 +280,7 @@ impl Checkbox {
             .when(focus_visible, |d| {
                 d.child(outline(1., 2., theme::spacing(2.), theme::primary()))
             })
-            .when(pointer, |d| {
+            .when(crate::big_picture::nav::taps() && !self.disabled, |d| {
                 d.cursor_pointer().when(block, |d| {
                     d.on_click(move |_, window, cx| {
                         (toggle.0)(window, cx);

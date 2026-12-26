@@ -1270,6 +1270,8 @@
     "look_wave": "Onda 05",
     "look_neon": "Neón 17",
     "look_arcade": "Recreativa 84",
+    "explorer_windows": "Abrir el selector de Windows",
+    "explorer_system": "Abrir el selector del sistema",
     "pick_title": "¿A qué juego?",
     "pick_description": "¿Cuánto rato tienes?",
     "pick_time_half": "Media hora",

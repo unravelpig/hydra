@@ -246,6 +246,80 @@ impl Group {
     }
 }
 
+thread_local! {
+    /// The handles of [`finger_scroll`]'s boxes.
+    static SCROLL_HANDLES: std::cell::RefCell<std::collections::HashMap<String, ScrollHandle>> =
+        std::cell::RefCell::new(Default::default());
+}
+
+/// The handle of a box declared with [`finger_scroll`] or [`list_scroll`].
+pub fn scroll_handle(id: &str) -> ScrollHandle {
+    SCROLL_HANDLES.with(|handles| {
+        handles
+            .borrow_mut()
+            .entry(id.to_string())
+            .or_default()
+            .clone()
+    })
+}
+
+/// Lets a finger move the scrolling box `el`, in the handheld layout: the
+/// box's own element declares it, so nothing around it changes.
+pub fn finger_scroll(id: &str, el: Stateful<Div>) -> Stateful<Div> {
+    finger_scroll_in(current_scope().layer_id, id, el)
+}
+
+/// [`finger_scroll`] for a box built outside the layer it shows.
+pub fn finger_scroll_in(layer: Option<String>, id: &str, el: Stateful<Div>) -> Stateful<Div> {
+    use gpui::StatefulInteractiveElement as _;
+    if !crate::big_picture::handheld::enabled() {
+        return el;
+    }
+    let handle = scroll_handle(id);
+    let id = id.to_string();
+    // a box that was away opens at its top
+    let away = with(|nav| {
+        nav.scrolls
+            .get(&id)
+            .is_none_or(|entry| nav.drawn.saturating_sub(entry.drawn) > 2)
+    });
+    if away {
+        handle.set_offset(gpui::point(px(0.), px(0.)));
+    }
+    el.track_scroll(&handle).child(
+        canvas(
+            move |_, _, _| {
+                with(|nav| {
+                    let parent = nav.scroll_parents.get(&id).cloned().flatten();
+                    nav.scrolls.insert(
+                        id,
+                        super::ScrollEntry {
+                            bounds: handle.bounds(),
+                            handle,
+                            parent,
+                            layer,
+                            drawn: nav.drawn,
+                        },
+                    );
+                })
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_0(),
+    )
+}
+
+/// The scrolling box `build` makes with its items: a finger moves it, and it
+/// follows the focus, in the handheld layout.
+pub fn list_scroll(id: &str, build: impl FnOnce() -> Stateful<Div>) -> Stateful<Div> {
+    if !crate::big_picture::handheld::enabled() {
+        return build();
+    }
+    let el = in_scroll(id, build);
+    finger_scroll(id, el)
+}
+
 /// Records a region's rectangle: a child of the group's element.
 pub fn region_probe(id: &str) -> AnyElement {
     let id = id.to_string();

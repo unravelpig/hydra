@@ -638,18 +638,32 @@ pub(in crate::big_picture::pages) fn library_cover(
                                 .rounded(px(crate::big_picture::theme::corner(4.)))
                                 .object_fit(ObjectFit::Fill)
                         }))
-                        .child(centered(div().w(px(w)).h(px(h)).rounded(px(crate::big_picture::theme::corner(4.))).shadow(
-                            vec![
-                                crate::big_picture::components::css_shadow(
-                                    0.,
-                                    11.,
-                                    7.,
-                                    black(0.05),
-                                ),
-                                crate::big_picture::components::css_shadow(0., 5., 5., black(0.09)),
-                                crate::big_picture::components::css_shadow(0., 1., 3., black(0.1)),
-                            ],
-                        )))
+                        .child(centered(
+                            div()
+                                .w(px(w))
+                                .h(px(h))
+                                .rounded(px(crate::big_picture::theme::corner(4.)))
+                                .shadow(vec![
+                                    crate::big_picture::components::css_shadow(
+                                        0.,
+                                        11.,
+                                        7.,
+                                        black(0.05),
+                                    ),
+                                    crate::big_picture::components::css_shadow(
+                                        0.,
+                                        5.,
+                                        5.,
+                                        black(0.09),
+                                    ),
+                                    crate::big_picture::components::css_shadow(
+                                        0.,
+                                        1.,
+                                        3.,
+                                        black(0.1),
+                                    ),
+                                ]),
+                        ))
                         .child(
                             img(ImageSource::Render(placed))
                                 .absolute()
@@ -1233,12 +1247,12 @@ impl LibraryPage {
                         .child(crate::big_picture::components::fx::probe(format!(
                             "{focus_id}-menu-anchor"
                         )))
-                        .when(nav::pointer_events() && lit, |d| {
+                        .when(crate::big_picture::nav::taps() && lit, |d| {
                             let open_menu = open_menu.clone();
                             d.cursor_pointer().on_click(move |_, window, cx| {
-                        if nav::touch::dragged() {
-                            return;
-                        }
+                                if nav::touch::dragged() {
+                                    return;
+                                }
                                 cx.stop_propagation();
                                 (open_menu.0)(window, cx)
                             })
@@ -1307,7 +1321,7 @@ impl LibraryPage {
                 .child(crate::big_picture::components::fx::probe(format!(
                     "{focus_id}-menu-anchor"
                 )))
-                .when(nav::pointer_events() && lit, |d| {
+                .when(crate::big_picture::nav::taps() && lit, |d| {
                     let open_menu = open_menu.clone();
                     d.cursor_pointer().on_click(move |_, window, cx| {
                         if nav::touch::dragged() {

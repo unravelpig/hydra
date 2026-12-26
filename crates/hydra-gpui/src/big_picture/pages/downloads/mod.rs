@@ -722,9 +722,8 @@ impl DownloadsPage {
         let paused = active.is_some_and(|g| g.download_status() == Some("paused"));
         let actions = active.map(|game| self.render_active_hero(game, None, window));
         let accent = crate::big_picture::handheld::accent();
-        let text = |key: &str, default: &str| {
-            crate::app::tr_or(&format!("big_picture.{key}"), default)
-        };
+        let text =
+            |key: &str, default: &str| crate::app::tr_or(&format!("big_picture.{key}"), default);
         let detail = if active.is_none() {
             String::new()
         } else if paused {
@@ -816,7 +815,10 @@ impl DownloadsPage {
                                                 .line_height(px(56.))
                                                 .font_weight(FontWeight::BOLD)
                                                 .text_color(theme::white(1.))
-                                                .child(format!("{:.0}%", (stats.progress * 100.).clamp(0., 100.))),
+                                                .child(format!(
+                                                    "{:.0}%",
+                                                    (stats.progress * 100.).clamp(0., 100.)
+                                                )),
                                         )
                                         .child(
                                             div()
@@ -1420,7 +1422,9 @@ impl DownloadsPage {
                     .text_color(theme::text())
                     .when(crate::big_picture::handheld::enabled(), |d| {
                         // a quiet label
-                        d.text_size(px(17.))
+                        d.flex_none()
+                            .whitespace_nowrap()
+                            .text_size(px(17.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::white(0.6))
                     })
@@ -1867,11 +1871,12 @@ impl DownloadsPage {
                 } else {
                     crate::theme::rgba8(255, 176, 96, 1.)
                 };
-                return div()
-                    .flex()
-                    .flex_none()
-                    .justify_end()
-                    .child(line(15., FontWeight::NORMAL, color, text));
+                return div().flex().flex_none().justify_end().child(line(
+                    15.,
+                    FontWeight::NORMAL,
+                    color,
+                    text,
+                ));
             }
             div()
                 .flex()
@@ -2298,11 +2303,13 @@ fn labeled_button(
         .gap(px(32.))
         .h(px(40.))
         .px(px(16.))
-        .rounded(px(crate::big_picture::theme::corner(if crate::big_picture::handheld::enabled() {
-            12.
-        } else {
-            4.
-        })))
+        .rounded(px(crate::big_picture::theme::corner(
+            if crate::big_picture::handheld::enabled() {
+                12.
+            } else {
+                4.
+            },
+        )))
         .border_1()
         .border_color(theme::secondary_border())
         .bg(theme::secondary())
@@ -2334,14 +2341,12 @@ fn labeled_button(
                 .text_size(px(14.))
                 .line_height(px(16.59))
                 .child(label)
-                .when(!disabled && hint, |d| {
-                    d.child(controller_button_glyph())
-                }),
+                .when(!disabled && hint, |d| d.child(controller_button_glyph())),
         )
         .when(disabled, |d| d.opacity(0.5))
-        .when(pointer, |d| {
+        .when(crate::big_picture::nav::taps() && !disabled, |d| {
             d.cursor_pointer()
-                .hover(|s| s.bg(theme::secondary_hover()))
+                .when(pointer, |d| d.hover(|s| s.bg(theme::secondary_hover())))
                 .on_click(move |_, window, cx| {
                     cx.stop_propagation();
                     (run.0)(window, cx)

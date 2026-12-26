@@ -315,7 +315,10 @@ impl ContextMenu {
                 nav::input::pointer_activity(event.position, window);
             })
             // a press outside closes the menu and gives the focus back
-            .on_mouse_down_out(move |_, window, cx| (close.0)(window, cx))
+            .on_mouse_down_out(move |_, window, cx| {
+                (close.0)(window, cx);
+                nav::touch::only_closes(cx);
+            })
             .child(element);
         // the wheel doesn't scroll the page under an open menu
         let scroll_lock = div()

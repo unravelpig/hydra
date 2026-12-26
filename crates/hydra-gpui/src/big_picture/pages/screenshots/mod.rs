@@ -571,7 +571,10 @@ impl Card<'_> {
                     .when(!can_like, |d| d.opacity(0.5))
                     .when(can_like && nav::pointer_events(), |d| d.cursor_pointer())
                     .on_mouse_down(gpui::MouseButton::Left, move |_, window, _| {
-                        LIKE_PRESSED.with(|p| p.borrow_mut().insert(pressed_key.clone()));
+                        // (a finger's drag may not end here)
+                        if !crate::big_picture::handheld::enabled() {
+                            LIKE_PRESSED.with(|p| p.borrow_mut().insert(pressed_key.clone()));
+                        }
                         window.refresh();
                     })
                     .on_mouse_up(gpui::MouseButton::Left, move |_, window, _| {

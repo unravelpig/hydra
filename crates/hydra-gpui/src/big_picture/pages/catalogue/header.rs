@@ -570,8 +570,9 @@ fn clear_button(
         .line_height(theme::normal_line_height(14.))
         .text_color(theme::text())
         .transitions(|t| t.opacity(css(200, crate::theme::ease_in_out)))
-        .when(pointer && on_click.is_some(), |d| {
-            d.cursor_pointer().hover(|s| s.opacity(0.8))
+        .when(crate::big_picture::nav::taps() && on_click.is_some(), |d| {
+            d.cursor_pointer()
+                .when(pointer, |d| d.hover(|s| s.opacity(0.8)))
         })
         .child(div().underline().child(exact("Clear all")))
         .when(focus_visible, |d| {

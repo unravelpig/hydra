@@ -190,9 +190,9 @@ impl SegmentedControl {
                         .border_color(css(200, crate::theme::ease_in_out))
                         .text_color(css(200, crate::theme::ease_in_out))
                 })
-                .when(pointer, |d| {
+                .when(crate::big_picture::nav::taps() && !self.disabled, |d| {
                     d.cursor_pointer()
-                        .when(!is_selected, |d| {
+                        .when(!is_selected && pointer, |d| {
                             d.hover(|s| s.text_color(theme::text()).bg(white(0.03)))
                         })
                         .when_some(select, |d, select| {

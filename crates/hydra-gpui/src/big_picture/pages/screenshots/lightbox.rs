@@ -944,9 +944,9 @@ fn load_error_notice() -> AnyElement {
                         .bg(crate::theme::black(0.55))
                         .child(icon("arrow-clockwise", 18., theme::text()))
                         .child(tr("big_picture.screenshots_retry"))
-                        .when(pointer, |d| {
+                        .when(crate::big_picture::nav::taps(), |d| {
                             d.cursor_pointer()
-                                .hover(|s| s.bg(white(0.12)))
+                                .when(pointer, |d| d.hover(|s| s.bg(white(0.12))))
                                 .on_click(|_, _, cx| navigate_past_end(cx))
                         }),
                 ),
@@ -1136,9 +1136,9 @@ fn gate_overlay(reason: Option<BlurReason>) -> AnyElement {
                 .font_weight(FontWeight::NORMAL)
                 .child(icon("eye", 18., theme::text()))
                 .child(tr(reveal))
-                .when(pointer, |d| {
+                .when(crate::big_picture::nav::taps(), |d| {
                     d.cursor_pointer()
-                        .hover(|s| s.bg(white(0.12)))
+                        .when(pointer, |d| d.hover(|s| s.bg(white(0.12))))
                         .on_click(|_, window, cx| reveal_current(window, cx))
                 }),
         )

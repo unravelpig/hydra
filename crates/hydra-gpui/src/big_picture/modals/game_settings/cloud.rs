@@ -379,16 +379,19 @@ impl CloudState {
             window,
         );
         // padding 24px, scrolls vertically
-        div()
-            .id("game-cloud-v2-settings-tab")
-            .relative()
-            .w_full()
-            .h_full()
-            .min_h_0()
-            .overflow_y_scroll()
-            .p(px(theme::spacing(6.)))
-            .child(section)
-            .into_any_element()
+        nav::elements::finger_scroll(
+            &"game-cloud-v2-settings-tab",
+            div()
+                .id("game-cloud-v2-settings-tab")
+                .relative()
+                .w_full()
+                .h_full()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p(px(theme::spacing(6.)))
+                .child(section),
+        )
+        .into_any_element()
     }
 
     /// The panel, in either host.

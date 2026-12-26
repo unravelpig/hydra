@@ -253,48 +253,55 @@ impl DiscSelectionModal {
         };
         modal
             .render(&self.motion, window, move |window| {
-                let list = Group::vertical(LIST_REGION_ID).scope(|| {
-                    let count = sorted.len();
-                    let rows: Vec<AnyElement> = sorted
-                        .iter()
-                        .enumerate()
-                        .map(|(index, disc)| {
-                            let up = index
-                                .checked_sub(1)
-                                .map(|i| FocusOverrideTarget::item(disc_focus_id(&sorted[i].path)))
-                                .unwrap_or(FocusOverrideTarget::Block);
-                            let down = if index + 1 < count {
-                                FocusOverrideTarget::item(disc_focus_id(&sorted[index + 1].path))
-                            } else {
-                                FocusOverrideTarget::item(LAUNCH_ID)
-                            };
-                            let overrides = FocusOverrides::new()
-                                .with(FocusDirection::Up, up)
-                                .with(FocusDirection::Down, down)
-                                .with(FocusDirection::Left, FocusOverrideTarget::Block)
-                                .with(FocusDirection::Right, FocusOverrideTarget::Block);
-                            disc_row(
-                                disc,
-                                selected.as_deref() == Some(disc.path.as_str()),
-                                overrides,
-                                select(disc.path.clone()),
-                                window,
-                            )
-                        })
-                        .collect();
-                    // the rows' labels are drawn grayscale
-                    div()
-                        .id("disc-selection-modal-list")
-                        .grayscale_text()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        // the list's rows are 16px apart
-                        .gap(px(16.))
-                        .max_h(px(list_max_h))
-                        .overflow_y_scroll()
-                        .child(nav::elements::region_probe(LIST_REGION_ID))
-                        .children(rows)
+                let list = nav::elements::list_scroll("disc-selection-modal-list", || {
+                    Group::vertical(LIST_REGION_ID).scope(|| {
+                        let count = sorted.len();
+                        let rows: Vec<AnyElement> = sorted
+                            .iter()
+                            .enumerate()
+                            .map(|(index, disc)| {
+                                let up = index
+                                    .checked_sub(1)
+                                    .map(|i| {
+                                        FocusOverrideTarget::item(disc_focus_id(&sorted[i].path))
+                                    })
+                                    .unwrap_or(FocusOverrideTarget::Block);
+                                let down = if index + 1 < count {
+                                    FocusOverrideTarget::item(disc_focus_id(
+                                        &sorted[index + 1].path,
+                                    ))
+                                } else {
+                                    FocusOverrideTarget::item(LAUNCH_ID)
+                                };
+                                let overrides = FocusOverrides::new()
+                                    .with(FocusDirection::Up, up)
+                                    .with(FocusDirection::Down, down)
+                                    .with(FocusDirection::Left, FocusOverrideTarget::Block)
+                                    .with(FocusDirection::Right, FocusOverrideTarget::Block);
+                                disc_row(
+                                    disc,
+                                    selected.as_deref() == Some(disc.path.as_str()),
+                                    overrides,
+                                    select(disc.path.clone()),
+                                    window,
+                                )
+                            })
+                            .collect();
+                        // the rows' labels are drawn grayscale
+
+                        div()
+                            .id("disc-selection-modal-list")
+                            .grayscale_text()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            // the list's rows are 16px apart
+                            .gap(px(16.))
+                            .max_h(px(list_max_h))
+                            .overflow_y_scroll()
+                            .child(nav::elements::region_probe(LIST_REGION_ID))
+                            .children(rows)
+                    })
                 });
                 let actions = Group::horizontal(ACTIONS_REGION_ID).scope(|| {
                     let dont_ask_box = Checkbox::new(DONT_ASK_ID, dont_ask)

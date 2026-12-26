@@ -435,7 +435,7 @@ fn render_provider(
                         div()
                             .id(SharedString::from(format!("{}-token-link", provider.id)))
                             .underline()
-                            .when(nav::pointer_events(), |d| {
+                            .when(crate::big_picture::nav::taps(), |d| {
                                 d.cursor_pointer()
                                     .on_click(move |_, _, cx| cx.open_url(url))
                             })

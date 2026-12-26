@@ -952,7 +952,11 @@ impl FocusCarousel {
                                     HorizontalStoreGameCard::cover_size(card_w, true)
                                 }
                             };
-                            let inset = if variant == CardVariant::Vertical { 1. } else { 0. };
+                            let inset = if variant == CardVariant::Vertical {
+                                1.
+                            } else {
+                                0.
+                            };
                             picture(
                                 item.image_url.as_deref(),
                                 w,
@@ -967,13 +971,29 @@ impl FocusCarousel {
                             });
                         let custom = Some((index, placeholder));
                         return render_slide(
-                            item, variant, card_w, overrides, scale, custom, suppress, item_size,
-                            page_scrolls, window,
+                            item,
+                            variant,
+                            card_w,
+                            overrides,
+                            scale,
+                            custom,
+                            suppress,
+                            item_size,
+                            page_scrolls,
+                            window,
                         );
                     }
                     render_slide(
-                        item, variant, card_w, overrides, scale, custom, suppress, item_size,
-                        page_scrolls, window,
+                        item,
+                        variant,
+                        card_w,
+                        overrides,
+                        scale,
+                        custom,
+                        suppress,
+                        item_size,
+                        page_scrolls,
+                        window,
                     )
                 })
                 .collect();
@@ -1050,9 +1070,9 @@ impl FocusCarousel {
                     t.bg(css(200, crate::theme::ease_in_out))
                         .opacity(css(200, crate::theme::ease_in_out))
                 })
-                .when(enabled && pointer, |d| {
+                .when(enabled && crate::big_picture::nav::taps(), |d| {
                     d.cursor_pointer()
-                        .hover(|s| s.bg(theme::secondary_hover()))
+                        .when(pointer, |d| d.hover(|s| s.bg(theme::secondary_hover())))
                         .on_click(move |_, window, cx| {
                             if let Some(root) = crate::big_picture::root() {
                                 root.update(cx, |root, cx| {

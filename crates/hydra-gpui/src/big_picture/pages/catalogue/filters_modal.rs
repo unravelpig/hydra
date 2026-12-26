@@ -104,10 +104,16 @@ fn list_items(
 struct ListScroll {
     top: f32,
     tween: Option<(f32, f32, Instant)>,
+    /// The handheld layout's box, which a finger moves: `top` is its offset.
+    handle: gpui::ScrollHandle,
 }
 
 impl ListScroll {
     fn value(&mut self, now: Instant, window: &mut Window) -> f32 {
+        let handheld = crate::big_picture::handheld::enabled();
+        if handheld && self.tween.is_none() {
+            self.top = -f32::from(self.handle.offset().y);
+        }
         if let Some((from, to, start)) = self.tween {
             let t = (now.duration_since(start).as_secs_f32() * 1000. / SCROLL_MS).clamp(0., 1.);
             let eased = 1. - (1. - t).powi(3);
@@ -117,6 +123,9 @@ impl ListScroll {
                 self.tween = None;
             } else {
                 window.request_animation_frame();
+            }
+            if handheld {
+                self.place();
             }
         }
         self.top
@@ -133,6 +142,13 @@ impl ListScroll {
     fn jump(&mut self, top: f32) {
         self.tween = None;
         self.top = top;
+        if crate::big_picture::handheld::enabled() {
+            self.place();
+        }
+    }
+
+    fn place(&self) {
+        self.handle.set_offset(gpui::point(px(0.), px(-self.top)));
     }
 }
 
@@ -731,6 +747,10 @@ impl CataloguePage {
             list.jump(max_top);
         }
         let top = list.value(now, window);
+        let handheld = crate::big_picture::handheld::enabled();
+        let list_handle = list.handle.clone();
+        // (in the handheld layout the box itself scrolls its rows)
+        let shift = if handheld { 0. } else { top };
         let at_bottom = top >= max_top - 1.;
         let first = ((top / ITEM_HEIGHT).floor() as usize).saturating_sub(1);
         let last = (((top + height) / ITEM_HEIGHT).ceil() as usize + 1).min(items.len());
@@ -750,7 +770,7 @@ impl CataloguePage {
                     .absolute()
                     .left_0()
                     .right_0()
-                    .top(px(index as f32 * ITEM_HEIGHT - top))
+                    .top(px(index as f32 * ITEM_HEIGHT - shift))
                     .h(px(ITEM_HEIGHT))
                     .py(px(4.))
                     .child(filter_checkbox(
@@ -774,6 +794,30 @@ impl CataloguePage {
                 .text_size(px(14.))
                 .text_color(theme::text_secondary())
                 .child(exact("No results found"))
+                .into_any_element()
+        } else if handheld {
+            div()
+                .relative()
+                .w_full()
+                .h(px(height))
+                .child(nav::elements::scroll_probe(
+                    "catalogue-filters-list",
+                    &list_handle,
+                ))
+                .child(
+                    div()
+                        .id("catalogue-filters-list")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&list_handle)
+                        .child(
+                            div()
+                                .relative()
+                                .w_full()
+                                .h(px(items.len() as f32 * ITEM_HEIGHT))
+                                .children(rows),
+                        ),
+                )
                 .into_any_element()
         } else {
             div()
@@ -956,6 +1000,10 @@ impl CataloguePage {
                             .flex_1()
                             .min_h_0()
                             .overflow_hidden()
+                            .child(nav::elements::scroll_probe(
+                                "catalogue-filters-selected-list",
+                                &self.filters.selected_scroll,
+                            ))
                             .child(
                                 div()
                                     .id("catalogue-filters-selected-list")
@@ -1010,9 +1058,13 @@ impl CataloguePage {
                                     .border_color(gpui::transparent_black())
                                     .text_color(theme::text_secondary())
                                     .transitions(|t| t.text_color(css(120, crate::theme::ease)))
-                                    .when(pointer, |d| {
+                                    .when(crate::big_picture::nav::taps(), |d| {
                                         d.cursor_pointer()
-                                            .hover(|s| s.bg(white(0.08)).text_color(theme::text()))
+                                            .when(pointer, |d| {
+                                                d.hover(|s| {
+                                                    s.bg(white(0.08)).text_color(theme::text())
+                                                })
+                                            })
                                             .on_click(move |_, window, cx| (clear.0)(window, cx))
                                     })
                                     .child(
@@ -1097,13 +1149,25 @@ fn filter_checkbox(
         .when(pointer, |d| d.cursor_pointer())
         // a 1.5px rgba(255, 255, 255, 0.86) inset ring: inside the border
         .when(focused, |d| {
-            d.child(div().absolute().inset_0().rounded(px(crate::big_picture::theme::corner(9.))).shadow(vec![
+            d.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(crate::big_picture::theme::corner(9.)))
+                    .shadow(vec![
                         gpui::BoxShadow::new(px(0.), px(0.), white(0.86))
                             .spread_radius(px(1.5))
                             .inset(),
-                    ]))
+                    ]),
+            )
         })
-        .child(div().flex_none().size(px(12.)).rounded(crate::big_picture::theme::pill()).bg(color))
+        .child(
+            div()
+                .flex_none()
+                .size(px(12.))
+                .rounded(crate::big_picture::theme::pill())
+                .bg(color),
+        )
         .child(
             div()
                 .min_w_0()

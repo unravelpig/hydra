@@ -701,7 +701,7 @@ fn achievement_list(souvenir: &Value, primary_name: &str, scale: f32, vh: f32) -
                 .into_any_element()
         })
         .collect::<Vec<_>>();
-    div()
+    let list = div()
         .id(gpui::SharedString::from(format!(
             "souvenir-lightbox-achievement-list:{}",
             text(souvenir, "id")
@@ -714,7 +714,8 @@ fn achievement_list(souvenir: &Value, primary_name: &str, scale: f32, vh: f32) -
         .max_h(px(308f32.min(vh - 128.).max(0.)))
         .pr(px(theme::spacing(0.5)))
         .overflow_y_scroll()
-        .children(rows)
+        .children(rows);
+    crate::big_picture::nav::elements::finger_scroll("souvenir-lightbox-achievement-list", list)
         .into_any_element()
 }
 
@@ -1340,11 +1341,14 @@ pub fn render(window: &mut Window) -> Option<AnyElement> {
             .border_color(theme::secondary_border())
             .bg(crate::theme::black(0.65))
             .when(navigating || warning, |d| d.opacity(0.6))
-            .when(pointer && !navigating && !warning, |d| {
-                d.cursor_pointer()
-                    .hover(|s| s.bg(white(0.15)))
-                    .on_click(move |_, _, cx| navigate(target, cx))
-            })
+            .when(
+                crate::big_picture::nav::taps() && !navigating && !warning,
+                |d| {
+                    d.cursor_pointer()
+                        .when(pointer, |d| d.hover(|s| s.bg(white(0.15))))
+                        .on_click(move |_, _, cx| navigate(target, cx))
+                },
+            )
             .child(icon(
                 if left { "caret-left" } else { "caret-right" },
                 32.,

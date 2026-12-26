@@ -360,8 +360,11 @@ impl Render for BigPicture {
                                 });
                                 // the handheld bar is wide and solid: the
                                 // modals go over it
-                                let (under, over) =
-                                    if handheld { (None, layer) } else { (layer, None) };
+                                let (under, over) = if handheld {
+                                    (None, layer)
+                                } else {
+                                    (layer, None)
+                                };
                                 // the content column
                                 div()
                                     .relative()
@@ -387,13 +390,15 @@ impl Render for BigPicture {
                                                     + super::handheld::top_bar::TOP_INSET))
                                                     // (a keyboard is over the hints: the page
                                                     // ends where it begins)
-                                                    .pb(px(if keyboard_spacer.is_some()
-                                                        || touch_room.is_some()
-                                                    {
-                                                        0.
-                                                    } else {
-                                                        super::handheld::hints::HEIGHT
-                                                    }))
+                                                    .pb(px(
+                                                        if keyboard_spacer.is_some()
+                                                            || touch_room.is_some()
+                                                        {
+                                                            0.
+                                                        } else {
+                                                            super::handheld::hints::HEIGHT
+                                                        },
+                                                    ))
                                             })
                                             .children(page),
                                     )
@@ -401,9 +406,10 @@ impl Render for BigPicture {
                                     .children(under)
                                     // the dock's place in the avoiding mode
                                     .children(keyboard_spacer)
-                                    .children(touch_room.map(|room| {
-                                        div().flex_none().w_full().h(px(room))
-                                    }))
+                                    .children(
+                                        touch_room
+                                            .map(|room| div().flex_none().w_full().h(px(room))),
+                                    )
                                     // the header, over the page
                                     .child(header)
                                     .children(over)
@@ -497,6 +503,7 @@ impl Render for BigPicture {
             .children(cloud_gift_modal(window, cx))
             .children(diagnostics)
             .child(nav::elements::commit_probe(navigation_revision))
+            .child(nav::touch::guard())
             .children(super::dev::perf_end())
     }
 }

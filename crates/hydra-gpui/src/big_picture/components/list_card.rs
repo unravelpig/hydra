@@ -122,7 +122,7 @@ impl ListCard {
             .child(picture)
             .child(content);
         match self.on_click {
-            Some(click) if pointer => card
+            Some(click) if crate::big_picture::nav::taps() => card
                 .cursor_pointer()
                 .on_click(move |_, window, cx| (click.0)(window, cx))
                 .into_any_element(),

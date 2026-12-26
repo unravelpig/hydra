@@ -464,6 +464,12 @@ pub fn run_script(window: AnyWindowHandle, cx: &mut App) {
                     let arg = arg.to_string();
                     let _ = cx.update(|cx| lab_toast(&arg, cx));
                 }
+                "audit" => {
+                    // audit <name>: what a finger finds on the screen
+                    for line in super::nav::audit() {
+                        eprintln!("bp audit {arg}: {line}");
+                    }
+                }
                 "bounds" => {
                     // bounds <key prefix>: every probe under that prefix,
                     // unsnapped (x, y, width, height)
@@ -1327,8 +1333,7 @@ pub fn perf_end() -> Option<gpui::AnyElement> {
             |_, _, _, _| {
                 PERF.with(|perf| {
                     if let Some(perf) = perf.borrow_mut().as_mut() {
-                        perf.draw
-                            .push(perf.built.elapsed().as_secs_f32() * 1000.);
+                        perf.draw.push(perf.built.elapsed().as_secs_f32() * 1000.);
                     }
                 })
             },

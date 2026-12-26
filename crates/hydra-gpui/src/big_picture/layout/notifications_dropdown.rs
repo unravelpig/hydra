@@ -1017,9 +1017,10 @@ impl BigPicture {
                             };
                             let media_child: AnyElement = if has_picture {
                                 match picture {
-                                    Some(image) => {
-                                        img(image).size(px(36.)).rounded(px(crate::big_picture::theme::corner(6.))).into_any_element()
-                                    }
+                                    Some(image) => img(image)
+                                        .size(px(36.))
+                                        .rounded(px(crate::big_picture::theme::corner(6.)))
+                                        .into_any_element(),
                                     None => div().size(px(36.)).into_any_element(),
                                 }
                             } else if n.source == Source::Local
@@ -1317,9 +1318,9 @@ impl BigPicture {
                                             .with(
                                                 FocusDirection::Down,
                                                 match merged.first() {
-                                                    Some(n) => FocusOverrideTarget::item(
-                                                        n.item_focus_id(),
-                                                    ),
+                                                    Some(n) => {
+                                                        FocusOverrideTarget::item(n.item_focus_id())
+                                                    }
                                                     None => FocusOverrideTarget::Block,
                                                 },
                                             ),
@@ -1365,9 +1366,9 @@ impl BigPicture {
                                 .opacity(0.5)
                                 .transitions(|t| t.opacity(css(200, crate::theme::ease)))
                                 .child(icon("x", 28., hex(TEXT_SECONDARY)))
-                                .when(pointer, |d| {
+                                .when(crate::big_picture::nav::taps(), |d| {
                                     d.cursor_pointer()
-                                        .hover(|s| s.opacity(1.))
+                                        .when(pointer, |d| d.hover(|s| s.opacity(1.)))
                                         .on_click(move |_, window, cx| (close.0)(window, cx))
                                 })
                         });
@@ -1399,7 +1400,10 @@ impl BigPicture {
                         .map(crate::overlay::block_presses)
                         .on_mouse_down_out({
                             let close = close.clone();
-                            move |_, window, cx| (close.0)(window, cx)
+                            move |_, window, cx| {
+                                (close.0)(window, cx);
+                                nav::touch::only_closes(cx);
+                            }
                         })
                         .child(nav::elements::region_probe(DROPDOWN_REGION_ID))
                         .child(header)

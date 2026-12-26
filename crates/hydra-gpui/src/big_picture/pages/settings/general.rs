@@ -449,9 +449,9 @@ fn language_section(window: &mut Window) -> AnyElement {
                 .id("language-section-contribute")
                 .opacity(0.85)
                 .underline()
-                .when(pointer, |d| {
+                .when(crate::big_picture::nav::taps(), |d| {
                     d.cursor_pointer()
-                        .hover(|s| s.opacity(1.))
+                        .when(pointer, |d| d.hover(|s| s.opacity(1.)))
                         .on_click(|_, _, _| {
                             crate::services::checkout::open_external(
                                 "https://github.com/hydralauncher/hydra",
@@ -772,7 +772,7 @@ fn directory_action(path: String, card_id: String, window: &mut Window) -> AnyEl
             18.,
             theme::text(),
         ))
-        .when(crate::big_picture::nav::pointer_events(), |d| {
+        .when(crate::big_picture::nav::taps(), |d| {
             d.cursor_pointer().on_click(move |_, _, cx| {
                 open_directory_menu(path.clone(), &hover_key, card_id.clone(), cx)
             })

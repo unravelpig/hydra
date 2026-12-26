@@ -24,8 +24,8 @@ pub mod cursor;
 pub mod elements;
 pub mod gamepad;
 pub mod input;
-pub mod touch;
 pub mod scroll;
+pub mod touch;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -427,6 +427,52 @@ pub fn set_scroll_top(id: &str, top: f32) -> Option<(f32, f32)> {
     })
 }
 
+/// The test script's `audit`: the boxes on the screen that scroll, and the
+/// visible items of the active layer a tap does nothing on.
+pub fn audit() -> Vec<String> {
+    let active = active_layer_id();
+    let mut lines = vec![format!("layer {active:?}")];
+    with(|nav| {
+        for (id, entry) in &nav.scrolls {
+            if entry.drawn == nav.drawn {
+                let max = entry.handle.max_offset();
+                lines.push(format!(
+                    "scroll {id} layer={:?} box={}x{} max={},{} at={},{}",
+                    entry.layer,
+                    f32::from(entry.bounds.size.width) as i32,
+                    f32::from(entry.bounds.size.height) as i32,
+                    f32::from(max.x) as i32,
+                    f32::from(max.y) as i32,
+                    f32::from(entry.handle.offset().x) as i32,
+                    f32::from(entry.handle.offset().y) as i32,
+                ));
+            }
+        }
+    });
+    let nodes = with(|nav| nav.service.nodes());
+    for node in nodes {
+        let rect = with(|nav| nav.node_rects.get(&node.id).copied());
+        let Some(rect) = rect else { continue };
+        lines.push(format!("item {} layer={}", node.id, node.layer_id));
+        if click_handler(&node.id).is_none() {
+            lines.push(format!(
+                "notap {} at {},{}",
+                node.id,
+                f32::from(rect.center().x) as i32,
+                f32::from(rect.center().y) as i32
+            ));
+        } else if f32::from(rect.size.height) < 32. || f32::from(rect.size.width) < 32. {
+            lines.push(format!(
+                "small {} {}x{}",
+                node.id,
+                f32::from(rect.size.width) as i32,
+                f32::from(rect.size.height) as i32
+            ));
+        }
+    }
+    lines
+}
+
 /// Clicks a mounted focus item (the test script's `press`).
 pub fn click_item(id: &str, window: &mut Window, cx: &mut App) -> bool {
     let Some(click) = click_handler(id) else {
@@ -820,6 +866,12 @@ pub fn pointer_events() -> bool {
         nav.sync_gamepad_style();
         !nav.gamepad_style
     })
+}
+
+/// Presses reach the elements: as [`pointer_events`], and always in the
+/// handheld layout, whose screen takes a tap right after the pad.
+pub fn taps() -> bool {
+    pointer_events() || crate::big_picture::handheld::enabled()
 }
 
 pub fn sync_os_cursor(window_active: bool, cx: &gpui::App) {

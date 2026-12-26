@@ -140,9 +140,9 @@ impl Chip {
                     .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
                     .transitions(|t| t.bg(css(200, crate::theme::ease_in_out)))
                     .child(close_icon(&group, pointer))
-                    .when(pointer, |d| {
+                    .when(crate::big_picture::nav::taps(), |d| {
                         d.cursor_pointer()
-                            .hover(|s| s.bg(theme::secondary()))
+                            .when(pointer, |d| d.hover(|s| s.bg(theme::secondary())))
                             .on_click(move |_, window, cx| {
                                 cx.stop_propagation();
                                 (remove.0)(window, cx);
@@ -170,7 +170,7 @@ impl Chip {
                 item.wrap(chip).into_any_element()
             }
             None => match self.on_click {
-                Some(click) if pointer => chip
+                Some(click) if crate::big_picture::nav::taps() => chip
                     .cursor_pointer()
                     .on_click(move |_, window, cx| {
                         (click.0)(window, cx);
@@ -185,7 +185,11 @@ impl Chip {
 
 /// A color dot: an 11px circle.
 pub fn color_dot(color: Rgba) -> Div {
-    div().flex_none().size(px(11.)).rounded(crate::big_picture::theme::pill()).bg(color)
+    div()
+        .flex_none()
+        .size(px(11.))
+        .rounded(crate::big_picture::theme::pill())
+        .bg(color)
 }
 
 /// The 14px X icon in the close button's color (`--text-secondary`,

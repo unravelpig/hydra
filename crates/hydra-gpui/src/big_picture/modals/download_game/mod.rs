@@ -574,9 +574,9 @@ impl DownloadGameModal {
                     .opacity(0.5)
                     .transitions(|t| t.opacity(css(200, crate::theme::ease_in_out)))
                     .child(icon("x", 24., theme::text()))
-                    .when(pointer, |d| {
+                    .when(crate::big_picture::nav::taps(), |d| {
                         d.cursor_pointer()
-                            .hover(|s| s.opacity(1.))
+                            .when(pointer, |d| d.hover(|s| s.opacity(1.)))
                             .on_click(move |_, window, cx| (on_close.0)(window, cx))
                     })
             };
@@ -594,9 +594,9 @@ impl DownloadGameModal {
                     .opacity(0.8)
                     .transitions(|t| t.opacity(css(200, crate::theme::ease_in_out)))
                     .child(icon("arrow-left", 20., theme::text()))
-                    .when(pointer, |d| {
+                    .when(crate::big_picture::nav::taps(), |d| {
                         d.cursor_pointer()
-                            .hover(|s| s.opacity(1.))
+                            .when(pointer, |d| d.hover(|s| s.opacity(1.)))
                             .on_click(move |_, window, cx| (on_back.0)(window, cx))
                     })
             });

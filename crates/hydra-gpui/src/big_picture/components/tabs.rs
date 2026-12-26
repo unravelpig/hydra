@@ -706,7 +706,7 @@ impl Tabs {
             crate::big_picture::dev::plain_button(&item.label, &select);
             // a plain button: a mouse press only
             return el
-                .when(pointer && !item.disabled, |d| {
+                .when(crate::big_picture::nav::taps() && !item.disabled, |d| {
                     d.on_click(move |_, window, cx| {
                         (select.0)(window, cx);
                         window.refresh();

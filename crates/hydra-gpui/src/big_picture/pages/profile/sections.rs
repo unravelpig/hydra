@@ -400,7 +400,8 @@ pub fn souvenir_cleanup_modal(window: &mut Window) -> Option<AnyElement> {
                             &[],
                         )),
                 )
-                .child(
+                .child(nav::elements::finger_scroll(
+                    &"souvenir-sync-cleanup-list",
                     div()
                         .id("souvenir-sync-cleanup-list")
                         .relative()
@@ -411,7 +412,7 @@ pub fn souvenir_cleanup_modal(window: &mut Window) -> Option<AnyElement> {
                         .overflow_y_scroll()
                         .child(nav::elements::region_probe("souvenir-sync-cleanup-list"))
                         .children(rows),
-                )
+                ))
                 .child(actions)
                 .into_any_element()
         })
@@ -864,7 +865,9 @@ fn activity_item(
         .w_full()
         .min_w_0()
         .overflow_hidden()
-        .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.) - 1.)))
+        .rounded(px(crate::big_picture::theme::corner(
+            theme::spacing(2.) - 1.,
+        )))
         .child(
             div()
                 .relative()
@@ -884,8 +887,12 @@ fn activity_item(
                         .inset_0()
                         .size_full()
                         .rounded(px(crate::big_picture::theme::corner(theme::SPACING_UNIT)))
-                        .rounded_tl(px(crate::big_picture::theme::corner(theme::spacing(2.) - 1.)))
-                        .rounded_bl(px(crate::big_picture::theme::corner(theme::spacing(2.) - 1.)))
+                        .rounded_tl(px(crate::big_picture::theme::corner(
+                            theme::spacing(2.) - 1.,
+                        )))
+                        .rounded_bl(px(crate::big_picture::theme::corner(
+                            theme::spacing(2.) - 1.,
+                        )))
                         .object_fit(ObjectFit::Fill)
                 })),
         )
@@ -1216,7 +1223,9 @@ pub fn social(s: Social, window: &mut Window) -> AnyElement {
                             .when(nav::pointer_events(), |d| d.cursor_pointer())
                             .child(
                                 div()
-                                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(2.))))
+                                    .rounded(px(crate::big_picture::theme::corner(theme::spacing(
+                                        2.,
+                                    ))))
                                     .overflow_hidden()
                                     .child(content),
                             )

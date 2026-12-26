@@ -1262,6 +1262,8 @@
     "look_wave": "Волна 05",
     "look_neon": "Неон 17",
     "look_arcade": "Аркада 84",
+    "explorer_windows": "Открыть окно выбора Windows",
+    "explorer_system": "Открыть системное окно выбора",
     "pick_title": "Во что поиграть?",
     "pick_description": "Сколько у вас времени?",
     "pick_time_half": "Полчаса",

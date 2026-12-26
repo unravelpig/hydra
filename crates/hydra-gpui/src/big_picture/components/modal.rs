@@ -306,9 +306,9 @@ impl Modal {
                     .opacity(0.5)
                     .transitions(|t| t.opacity(css(200, crate::theme::ease_in_out)))
                     .child(icon("x", 24., theme::text()))
-                    .when(pointer, |d| {
+                    .when(crate::big_picture::nav::taps(), |d| {
                         d.cursor_pointer()
-                            .hover(|s| s.opacity(1.))
+                            .when(pointer, |d| d.hover(|s| s.opacity(1.)))
                             .on_click(move |_, window, cx| (on_close.0)(window, cx))
                     })
             };
@@ -389,7 +389,9 @@ impl Modal {
                             .bg(crate::big_picture::theme::white(0.1)),
                     )
                 })
-                .child(
+                .child(nav::elements::finger_scroll_in(
+                    Some(layer_id.clone()),
+                    &format!("modal-content-{layer_id}"),
                     div()
                         .id("modal-content")
                         .flex_grow(1.)
@@ -402,7 +404,7 @@ impl Modal {
                         .pb(px(cb))
                         .pl(px(cl))
                         .child(content),
-                );
+                ));
 
             let opacity = motion.opacity.value(now);
             // max-height: min(100%, calc(100vh - 4rem)) inside the 12px padding
@@ -476,9 +478,9 @@ fn back_button(on_back: Handler, pointer: bool, shift: f32) -> gpui::Stateful<gp
             d.transform(gpui::ElementTransform::translate(px(shift), px(0.)))
         })
         .child(icon("arrow-left", 20., theme::text()))
-        .when(pointer, |d| {
+        .when(crate::big_picture::nav::taps(), |d| {
             d.cursor_pointer()
-                .hover(|s| s.opacity(1.))
+                .when(pointer, |d| d.hover(|s| s.opacity(1.)))
                 .on_click(move |_, window, cx| (on_back.0)(window, cx))
         });
     super::fx::track_hover(el, "modal-header-back")

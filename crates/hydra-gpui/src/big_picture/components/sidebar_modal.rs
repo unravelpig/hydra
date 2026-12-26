@@ -509,19 +509,22 @@ impl SidebarModal {
                                     .into_any_element()
                             })
                             .collect();
-                        div()
-                            .id(SharedString::from(format!("{id}-tabs")))
-                            .relative()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_h_0()
-                            .pt(px(TABS_PADDING_TOP))
-                            .overflow_y_scroll()
-                            .child(nav::elements::region_probe(&tabs_region))
-                            .child(fx::probe(tabs_key.clone()))
-                            .children(indicator)
-                            .children(buttons)
+                        nav::elements::finger_scroll(
+                            &format!("{id}-tabs"),
+                            div()
+                                .id(SharedString::from(format!("{id}-tabs")))
+                                .relative()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_h_0()
+                                .pt(px(TABS_PADDING_TOP))
+                                .overflow_y_scroll()
+                                .child(nav::elements::region_probe(&tabs_region))
+                                .child(fx::probe(tabs_key.clone()))
+                                .children(indicator)
+                                .children(buttons),
+                        )
                     });
 
                 // the header (with the cover) and the title. The cover is
@@ -546,7 +549,9 @@ impl SidebarModal {
                                     .w(px(size.width.0 as f32 / scale))
                                     .h(px(size.height.0 as f32 / scale))
                                     // the dialog's rounded corner clips it
-                                    .rounded_tl(px(crate::big_picture::theme::corner(theme::spacing(3.) - 1.)))
+                                    .rounded_tl(px(crate::big_picture::theme::corner(
+                                        theme::spacing(3.) - 1.,
+                                    )))
                             }))
                             .child(div().absolute().inset_0().bg(gpui::linear_gradient(
                                 180.,
@@ -603,27 +608,30 @@ impl SidebarModal {
                     .navigation_overrides(content_overrides)
                     .scope(|| {
                         let inner = active.as_deref().map(|tab| content(tab, window));
-                        div()
-                            .id(SharedString::from(format!("{id}-content")))
-                            .relative()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .gap(px(16.))
-                            .min_w_0()
-                            .min_h_0()
-                            .h_full()
-                            .grayscale_text()
-                            .map(|d| {
-                                if content_overflow_hidden {
-                                    d.overflow_hidden()
-                                } else {
-                                    d.overflow_y_scroll()
-                                }
-                            })
-                            .bg(theme::surface())
-                            .child(nav::elements::region_probe(&content_region))
-                            .children(inner)
+                        nav::elements::finger_scroll(
+                            &format!("{id}-content"),
+                            div()
+                                .id(SharedString::from(format!("{id}-content")))
+                                .relative()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .gap(px(16.))
+                                .min_w_0()
+                                .min_h_0()
+                                .h_full()
+                                .grayscale_text()
+                                .map(|d| {
+                                    if content_overflow_hidden {
+                                        d.overflow_hidden()
+                                    } else {
+                                        d.overflow_y_scroll()
+                                    }
+                                })
+                                .bg(theme::surface())
+                                .child(nav::elements::region_probe(&content_region))
+                                .children(inner),
+                        )
                     });
                 (sidebar, body)
             });

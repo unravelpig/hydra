@@ -1269,6 +1269,8 @@
     "look_wave": "Wave 05",
     "look_neon": "Neon 17",
     "look_arcade": "Arcade 84",
+    "explorer_windows": "Use the Windows picker",
+    "explorer_system": "Use the system's picker",
     "pick_title": "What do I play?",
     "pick_description": "How long do you have?",
     "pick_time_half": "Half an hour",

@@ -358,9 +358,10 @@ impl DropdownSelect {
             )
             // box-shadow: 0 0 0 1px, outside the 1px border (Chromium's rows:
             // the ring at 207 and 248 around the border's 208 and 247)
-            .children(ring.filter(|_| !handheld).map(|ring| {
-                outline_around_border(1., 0., theme::spacing(2.), 1., ring)
-            }))
+            .children(
+                ring.filter(|_| !handheld)
+                    .map(|ring| outline_around_border(1., 0., theme::spacing(2.), 1., ring)),
+            )
             // the handheld layout's ring, as its buttons'
             .when(handheld && focus_visible, |d| {
                 d.child(outline_around_border(3., 3., corner, 1., white(1.)))
@@ -473,123 +474,132 @@ impl DropdownSelect {
                 layer = layer.initial_focus(initial.clone());
             }
             layer.scope(|| {
-                Group::vertical(region.clone()).scope(|| {
-                    let rows: Vec<AnyElement> = self
-                        .options
-                        .iter()
-                        .map(|option| {
-                            let focus_id = self.option_id(&option.value);
-                            let is_selected = option.value == self.value;
-                            let focus_visible = nav::is_focus_visible(&focus_id);
-                            let choose = {
-                                let value = option.value.clone();
-                                let on_change = self.on_value_change.clone();
-                                Handler::new(move |window, cx| {
-                                    on_change(&value, window, cx);
-                                    close(true, window, cx);
-                                })
-                            };
-                            // 6% selected, 10% focused / hovered, 12% both
-                            let bg = match (is_selected, focus_visible) {
-                                (true, true) => Some(white(0.12)),
-                                (false, true) => Some(white(0.10)),
-                                (true, false) => Some(white(0.06)),
-                                (false, false) => None,
-                            };
-                            let hover_bg = if is_selected {
-                                white(0.12)
-                            } else {
-                                white(0.10)
-                            };
-                            let rich = option.rich();
-                            FocusItem::new(focus_id.clone())
-                                .label(option.label.to_string())
-                                .navigation_overrides(
-                                    FocusOverrides::new()
-                                        .with(FocusDirection::Left, FocusOverrideTarget::Block)
-                                        .with(FocusDirection::Right, FocusOverrideTarget::Block),
-                                )
-                                .on_click(choose)
-                                .wrap(
-                                    div()
-                                        .id(SharedString::from(focus_id))
-                                        .relative()
-                                        .flex()
-                                        .flex_none()
-                                        .items_center()
-                                        .justify_between()
-                                        .gap(px(if rich { 0. } else { theme::spacing(3.) }))
-                                        .w_full()
-                                        .min_h(px(if rich { 60. } else { option_height() }))
-                                        .px(px(theme::spacing(4.)))
-                                        .py(px(theme::spacing(2.)))
-                                        .text_color(theme::text())
-                                        .text_size(px(if handheld { 16. } else { 14. }))
-                                        .line_height(px(if handheld { 20. } else { 16.59 }))
-                                        .when_some(bg, |d, bg| d.bg(bg))
-                                        .transitions(|t| t.bg(css(180, crate::theme::ease)))
-                                        .when(pointer, |d| d.hover(move |s| s.bg(hover_bg)))
-                                        .child(option_content(
-                                            Some(option),
-                                            option.label.clone(),
-                                            None,
-                                            theme::text(),
-                                        ))
-                                        .when(is_selected, |d| {
-                                            d.child(div().flex_none().ml(px(12.)).child(icon(
-                                                "check-circle-fill",
-                                                20.,
-                                                theme::primary(),
-                                            )))
-                                        }),
-                                )
-                                .into_any_element()
-                        })
-                        .collect();
-                    let close_outside = {
-                        let base = base.clone();
-                        move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
-                            // a press on the trigger toggles it instead
-                            if nav::item_bounds(&base).is_some_and(|b| b.contains(&event.position))
-                            {
-                                return;
+                nav::elements::list_scroll(&format!("{region}-list"), || {
+                    Group::vertical(region.clone()).scope(|| {
+                        let rows: Vec<AnyElement> = self
+                            .options
+                            .iter()
+                            .map(|option| {
+                                let focus_id = self.option_id(&option.value);
+                                let is_selected = option.value == self.value;
+                                let focus_visible = nav::is_focus_visible(&focus_id);
+                                let choose = {
+                                    let value = option.value.clone();
+                                    let on_change = self.on_value_change.clone();
+                                    Handler::new(move |window, cx| {
+                                        on_change(&value, window, cx);
+                                        close(true, window, cx);
+                                    })
+                                };
+                                // 6% selected, 10% focused / hovered, 12% both
+                                let bg = match (is_selected, focus_visible) {
+                                    (true, true) => Some(white(0.12)),
+                                    (false, true) => Some(white(0.10)),
+                                    (true, false) => Some(white(0.06)),
+                                    (false, false) => None,
+                                };
+                                let hover_bg = if is_selected {
+                                    white(0.12)
+                                } else {
+                                    white(0.10)
+                                };
+                                let rich = option.rich();
+                                FocusItem::new(focus_id.clone())
+                                    .label(option.label.to_string())
+                                    .navigation_overrides(
+                                        FocusOverrides::new()
+                                            .with(FocusDirection::Left, FocusOverrideTarget::Block)
+                                            .with(
+                                                FocusDirection::Right,
+                                                FocusOverrideTarget::Block,
+                                            ),
+                                    )
+                                    .on_click(choose)
+                                    .wrap(
+                                        div()
+                                            .id(SharedString::from(focus_id))
+                                            .relative()
+                                            .flex()
+                                            .flex_none()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap(px(if rich { 0. } else { theme::spacing(3.) }))
+                                            .w_full()
+                                            .min_h(px(if rich { 60. } else { option_height() }))
+                                            .px(px(theme::spacing(4.)))
+                                            .py(px(theme::spacing(2.)))
+                                            .text_color(theme::text())
+                                            .text_size(px(if handheld { 16. } else { 14. }))
+                                            .line_height(px(if handheld { 20. } else { 16.59 }))
+                                            .when_some(bg, |d, bg| d.bg(bg))
+                                            .transitions(|t| t.bg(css(180, crate::theme::ease)))
+                                            .when(pointer, |d| d.hover(move |s| s.bg(hover_bg)))
+                                            .child(option_content(
+                                                Some(option),
+                                                option.label.clone(),
+                                                None,
+                                                theme::text(),
+                                            ))
+                                            .when(is_selected, |d| {
+                                                d.child(div().flex_none().ml(px(12.)).child(icon(
+                                                    "check-circle-fill",
+                                                    20.,
+                                                    theme::primary(),
+                                                )))
+                                            }),
+                                    )
+                                    .into_any_element()
+                            })
+                            .collect();
+                        let close_outside = {
+                            let base = base.clone();
+                            move |event: &gpui::MouseDownEvent,
+                                  window: &mut Window,
+                                  cx: &mut App| {
+                                // a press on the trigger toggles it instead
+                                if nav::item_bounds(&base)
+                                    .is_some_and(|b| b.contains(&event.position))
+                                {
+                                    return;
+                                }
+                                close(false, window, cx);
+                                nav::touch::only_closes(cx);
                             }
-                            close(false, window, cx);
-                        }
-                    };
-                    // .dropdown-select__menu (its options are grayscale in
-                    // Chromium: a popup layer over the page)
-                    div()
-                        .id(SharedString::from(region.clone()))
-                        .grayscale_text()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .w(px(width))
-                        .h(px(height))
-                        .overflow_y_scroll()
-                        .rounded(px(crate::big_picture::theme::corner(if handheld {
-                            HANDHELD_CORNER
-                        } else {
-                            theme::spacing(2.)
-                        })))
-                        .border_1()
-                        .border_color(theme::secondary_border())
-                        // color-mix(surface 92%, background)
-                        .bg(crate::theme::mix(
-                            theme::background(),
-                            theme::surface(),
-                            0.92,
-                        ))
-                        // its two box-shadows are clipped away: the menu fills
-                        // `.dropdown-select__popover-wrapper` (`overflow: hidden`), so
-                        // nothing of them shows
-                        .child(nav::elements::region_probe(&region))
-                        .children(rows)
-                        // a press inside (an option's too) ends here: nothing
-                        // under the menu gets it
-                        .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-                        .on_mouse_down_out(close_outside)
+                        };
+                        // .dropdown-select__menu (its options are grayscale in
+                        // Chromium: a popup layer over the page)
+                        div()
+                            .id(SharedString::from(region.clone()))
+                            .grayscale_text()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .w(px(width))
+                            .h(px(height))
+                            .overflow_y_scroll()
+                            .rounded(px(crate::big_picture::theme::corner(if handheld {
+                                HANDHELD_CORNER
+                            } else {
+                                theme::spacing(2.)
+                            })))
+                            .border_1()
+                            .border_color(theme::secondary_border())
+                            // color-mix(surface 92%, background)
+                            .bg(crate::theme::mix(
+                                theme::background(),
+                                theme::surface(),
+                                0.92,
+                            ))
+                            // its two box-shadows are clipped away: the menu fills
+                            // `.dropdown-select__popover-wrapper` (`overflow: hidden`), so
+                            // nothing of them shows
+                            .child(nav::elements::region_probe(&region))
+                            .children(rows)
+                            // a press inside (an option's too) ends here: nothing
+                            // under the menu gets it
+                            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+                            .on_mouse_down_out(close_outside)
+                    })
                 })
             })
         });

@@ -58,6 +58,16 @@ pub fn back_within_page(available: bool) {
 }
 
 thread_local! {
+    static LAYER_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// B goes a step back inside the open window instead of closing it (said
+/// by the window as it draws, as [`page_x`]).
+pub fn back_within_layer() {
+    LAYER_BACK.with(|back| back.set(true));
+}
+
+thread_local! {
     static PAGE_X: std::cell::RefCell<Option<SharedString>> =
         const { std::cell::RefCell::new(None) };
 }
@@ -118,9 +128,10 @@ pub fn render(can_go_back: bool, on_menu: nav::Handler) -> AnyElement {
     } else if let Some(label) = page_x.filter(|_| !layered) {
         hints.push(hint("X", label));
     }
-    if layered {
+    let layer_back = LAYER_BACK.with(|back| back.take());
+    if layered && !layer_back {
         hints.push(hint("B", text("hint_close", "Close")));
-    } else if can_go_back || BACK.with(|back| back.get()) {
+    } else if layered || can_go_back || BACK.with(|back| back.get()) {
         hints.push(hint("B", text("hint_back", "Back")));
     }
     if meta.has_primary {

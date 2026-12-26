@@ -879,7 +879,8 @@ pub fn render(
             .child(nav::elements::region_probe(&format!(
                 "local-screenshot-sidebar:{client_id}"
             )))
-            .child(
+            .child(nav::elements::finger_scroll(
+                &format!("local-screenshot-details:{client_id}"),
                 div()
                     .id(SharedString::from(format!(
                         "local-screenshot-details:{client_id}"
@@ -903,7 +904,7 @@ pub fn render(
                             .gap(px(theme::spacing(3.)))
                             .children(footer),
                     ),
-            )
+            ))
             .into_any_element()
     })
 }

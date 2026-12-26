@@ -209,7 +209,7 @@ impl UserProfile {
                                             s.group_hover("friend-code", |s| s.opacity(1.))
                                         }),
                                 )
-                                .when(pointer, |d| {
+                                .when(crate::big_picture::nav::taps(), |d| {
                                     d.cursor_pointer().on_click(move |_, window, cx| {
                                         cx.stop_propagation();
                                         (on_copy.0)(window, cx);

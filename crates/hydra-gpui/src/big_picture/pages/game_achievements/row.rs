@@ -238,7 +238,7 @@ fn souvenir(
         });
     let el = crate::big_picture::components::fx::track_hover(el, hover_key);
     match on_activate {
-        Some(handler) if pointer => el
+        Some(handler) if crate::big_picture::nav::taps() => el
             .cursor_pointer()
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
